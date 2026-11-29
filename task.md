@@ -5115,3 +5115,39 @@ Release notes: docs/releases/1.1.1.md; security evidence and remaining manual
 verification: docs/releases/1.1.1.security.md. Native UI/actual upgrade limits
 require owner acceptance before public publication. Tagged packaging, draft
 verification, cleanup and public-download evidence will be recorded at completion.
+
+
+### Orbilap 1.1.1 published · 2026-11-30
+
+Done: owner accepted the disclosed native visual/provider/actual-install limits,
+then publication ran through release:publish --approved on exact tag v1.1.1
+(commit 9b77d590624b5684a2ecad58b6eceb1e6328b7d5). The gate repeated security
+checks, verified downloaded draft assets and public unauthenticated feed/DMG/
+updater downloads. Only darwin-aarch64 ships. Release URL:
+https://github.com/amirmahdinezhad/orbilap/releases/tag/v1.1.1
+
+DMG: 7,021,916 bytes; updater: 7,008,567 bytes; arm64 executable: 5,273,904
+bytes. Strict signature/version/architecture/checksum checks passed, as did
+two consecutive local verifications and tampered-archive rejection. No
+verification app/staging directories remained. Final TypeScript, 540 UI tests,
+24 script tests, 8 release regressions and locked offline Rust checks passed.
+Dev app PID 4913 remains running; native build 2.22s, port 5174 responds and
+WebKit PID 5007 was connected when HMR was pushed at 01:23:37. Browser fallback
+was observed and preview closed; native UI and actual upgrade remain accepted
+limitations, not completed manual checks.
+
+Cleanup removed 243,770,614 logical bytes (244,772,864 allocated), including
+the old release-artifacts set, same-version test ZIP, extracted baseline,
+Tauri packaging bundle and obsolete DMGs/updater archives in identified
+Orbilap release-backup folders. Historical text/security/source evidence,
+account backups and signing material were preserved. No project file >=100 MB
+remains. Current Cargo compiler caches (6.1 GiB), active node_modules (176 MiB)
+and current verified release assets (14 MiB) serve current needs. Exact removed
+paths, sizes and hashes: docs/verification/release-1.1.1.json.
+
+Open retention work: release assembly still needs automatic retirement of its
+previous output and generated Tauri bundles. This task performed that cleanup
+manually; it does not claim script enforcement is complete. Verification and
+publisher staging use finally cleanup; local-test staging already cleans itself.
+Owner dev check: open tray → Settings → Updates; confirm version 1.1.1, then
+exercise reset balance and Display settings. Never launch production for dev QA.
