@@ -1,9 +1,10 @@
 # Releasing Orbilap
 
 Source and releases: <https://github.com/amirmahdinezhad/orbilap>.
-Build separate macOS 12+ releases for Apple Silicon (`aarch64-apple-darwin`)
-and Intel (`x86_64-apple-darwin`). Each has its own smaller DMG and signed updater
-archive. Do not ship a universal bundle by default.
+Build macOS 12+ releases for Apple Silicon (`aarch64-apple-darwin`) only.
+Owner decision, 2026-11-30: 1.1.1 and future releases no longer ship Intel or
+universal builds. The last Intel release is 1.1.0. The new updater feed contains
+only `darwin-aarch64`; Intel users can keep 1.1.0.
 
 ## Prepare and obtain approval
 
@@ -67,8 +68,8 @@ macOS approval is explained in the README.
    ```
 
 3. At the exact reviewed, tagged commit, build locally with the existing updater
-   private key supplied in the process environment. Install both Rust macOS
-   targets first. Run the security gate and all release checks before building:
+   private key supplied in the process environment. Install the Apple Silicon Rust macOS
+   target first. Run the security gate and all release checks before building:
 
    ```bash
    pnpm run security:check
@@ -78,12 +79,11 @@ macOS approval is explained in the README.
    pnpm run test:release
    (cd src-tauri && cargo test --locked)
    pnpm exec tauri build --ci --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
-   pnpm exec tauri build --ci --target x86_64-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
-   node scripts/release.mjs assemble src-tauri/target/aarch64-apple-darwin/release/bundle src-tauri/target/x86_64-apple-darwin/release/bundle
+   node scripts/release.mjs assemble src-tauri/target/aarch64-apple-darwin/release/bundle
    ```
 
    Assembly requires an empty `release-artifacts` directory. It compresses
-   both DMGs with macOS LZMA (ULMO), preserving the disk layout and app
+   the DMG with macOS LZMA (ULMO), preserving the disk layout and app
    signatures, then verifies the resulting assets. Upload only these verified
    artifacts as a **draft**:
 
@@ -94,17 +94,14 @@ macOS approval is explained in the README.
 
    Pushing source or tags does not build or publish a release. Distribution files
    belong in GitHub Releases assets, not in the tracked repository files.
-4. Review both draft DMGs (`Orbilap_<version>_aarch64.dmg` and
-   `Orbilap_<version>_x64.dmg`), `Orbilap_aarch64.app.tar.gz`,
-   `Orbilap_x64.app.tar.gz`, their `.sig` files, `latest.json` and `SHA256SUMS`.
-   Feed notes and release body must match the reviewed notes. Each feed platform
-   must point to its matching architecture archive and signature.
-   `pnpm run release:verify <asset-directory>` checks notes, immutable URLs,
-   checksums, embedded app version, CPU architectures, macOS code signature,
-   both DMGs, matching DMG/updater binaries and updater signatures using Tauri's
-   Minisign library. Each app must contain exactly its intended CPU architecture.
-   Inspect both DMGs. Do not overwrite assets or move a published tag unless the
-   owner explicitly requests a rebuild of that same version.
+4. Review `Orbilap_<version>_aarch64.dmg`, `Orbilap_aarch64.app.tar.gz`,
+   its `.sig`, `latest.json` and `SHA256SUMS`. Feed notes and release body must
+   match the reviewed notes. The feed contains only `darwin-aarch64` and points
+   to the signed Apple Silicon archive. `pnpm run release:verify <asset-directory>`
+   verifies notes, immutable URLs, checksums, version, arm64-only binaries,
+   code signatures, DMG/updater consistency and updater signatures.
+   Do not overwrite published assets or move a published tag without explicit
+   approval for a same-version rebuild.
 5. After owner approval, with a clean tracked tree at the tagged commit, run:
 
    ```bash
@@ -112,7 +109,7 @@ macOS approval is explained in the README.
    ```
 
    It downloads and verifies the draft, publishes it as latest, and checks the
-   public feed, both updater archives and both DMGs without authentication. The flag records
+   public feed, the updater archive and DMG without authentication. The flag records
    the operator's decision; it is not a substitute for owner approval.
 6. Open the native dev panel → Settings → Updates → Check for updates. Confirm
    the running version and server result. Test an actual upgrade on a separate
@@ -134,7 +131,7 @@ using an explicit lease against its previous remote object. Final distributable
 artifacts must be rebuilt from that exact tagged commit.
 
 Once final artifacts pass verification, return the existing release to draft,
-upload the new architecture-specific assets, replace the feed/checksums and
+upload the new Apple Silicon assets, replace the feed/checksums and
 reviewed notes, and remove superseded universal assets. Publish only through
 `pnpm run release:publish --approved`. The existing public release URL is retained.
 A same-version rebuild is not offered by the updater to existing users of that
@@ -164,3 +161,15 @@ distribution channel.
 
 References: [Tauri updater](https://v2.tauri.app/plugin/updater/) and
 [macOS distribution](https://v2.tauri.app/distribute/macos-application-bundle/).
+
+## Build latency and generated files
+
+`pnpm build` verifies a source/environment/dependency fingerprint and checksums of the existing dist files. It reuses the frontend only when both match; otherwise it runs TypeScript and Vite. This avoids rebuilding the same frontend for the repeated packaging commands. A missing/corrupted output or change in source, public assets, configuration, Node, VITE environment or lockfiles invalidates reuse. The receipt is in `.cache/frontend-build.json`; removing it forces a fresh frontend build. CI/release verification gates still run independently.
+
+Development and test profiles use debug=0 to reduce compiler I/O and intermediate sizes. Release retains opt-level=s, panic=abort and final-binary stripping, using full LTO and 4 codegen units for a compact executable with parallel compilation. The 2026-11-29 matched-source measurement returned 5,370,848 bytes after stripping versus 11,325,000 with ThinLTO/16; measure the actual delivered archive separately. Do not discard the current Cargo cache after every successful build: only obsolete app copies, completed staging, stale profile experiments and superseded deliverables are cleanup targets. `cargo clean` is for an explicit clean-build investigation, not the routine handoff.
+
+## Fast local test output at the existing version
+
+When the owner asks for a test output, use `pnpm build:test`. It builds only the host architecture and one app ZIP, without updater publication, a DMG layout or the full release/security/regression suites. The frontend still compiles/typechecks when changed; strict signature, architecture, version and archive contents are checked. The verified ZIP replaces the previous test ZIP at `local-test-artifacts/Orbilap-Test-<arch>.zip`; failed builds preserve that previous archive and remove temporary app/staging copies. Do not install or launch the production app automatically. A new version or GitHub/public release still follows the full release procedure above. Test packaging does not authorize a version bump or publication.
+
+The test packager saves Cargo's linked executable before the stripping hook and restores that exact compiler product and timestamp after bundling, including on failure. Only the disposable delivery app copy is stripped/signed for the ZIP. This prevents packaging from invalidating the next identical Cargo build; it does not keep a second installed app. A packaging lock prevents two test packagers from deleting each other's staging. Full release behavior is unchanged.

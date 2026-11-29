@@ -1,6 +1,6 @@
 [package]
 name = "orbilap"
-version = "1.1.0"
+version = "1.1.1"
 description = "Switch AI accounts in seconds and see usage at a glance."
 authors = ["Amir Mahdi Nezhad"]
 edition = "2021"
@@ -56,10 +56,18 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
-codegen-units = 1
+codegen-units = 4
 lto = true
 opt-level = "s"
 panic = "abort"
 # Global stripping corrupts some proc-macro dylibs on Xcode 16.
 # The Tauri bundling hook strips only the final macOS executable.
 strip = false
+
+# Keep symbols out of routine builds; runtime behavior and production checks stay unchanged.
+# Retain current incremental compiler products instead of cleaning target after each run.
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0

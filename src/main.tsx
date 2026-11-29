@@ -2,16 +2,12 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { lazy, Suspense } from "react";
 const App = lazy(() => import("./App"));
-const FloatingUsage = lazy(() => import("./components/FloatingUsage").then(m => ({ default: m.FloatingUsage })));
-const floating = location.hash === "#floating";
-if (floating) document.documentElement.dataset.surface = "floating";
 import { TooltipProvider } from "./components/ui/tooltip";
 import "./index.css";
 import "./panel.css";
 import "./home.css";
 import "./surfaces.css";
 import "./orbilap.css";
-import "./floating.css";
 import { applyDisplayPrefs, loadDisplayPrefs } from "./displayPrefs";
 
 // Suppress the WebKit context menu across the panel, including portaled dialogs.
@@ -35,6 +31,6 @@ try {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <TooltipProvider><Suspense fallback={null}>{floating ? <FloatingUsage /> : <App />}</Suspense></TooltipProvider>
+    <TooltipProvider><Suspense fallback={null}><App /></Suspense></TooltipProvider>
   </React.StrictMode>,
 );

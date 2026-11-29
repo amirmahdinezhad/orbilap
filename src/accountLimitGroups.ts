@@ -16,3 +16,8 @@ export function limitGroups(provider: string, windows: string[]) {
   const order = (name: string) => ({ Carbon: 0, Argon: 1, Gemini: 2 }[name] ?? 3);
   return [...groups.values()].sort((a, b) => order(a.model) - order(b.model));
 }
+
+/** Compact visual period labels; accessible names retain the full wording. */
+export function compactLimitLabel(label: string): string {
+  return ({ "5-hour": "5h", Weekly: "1w", Monthly: "1mo" } as Record<string, string>)[label] ?? label;
+}

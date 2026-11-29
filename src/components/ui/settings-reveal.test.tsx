@@ -4,6 +4,23 @@ import { SettingsReveal } from "./settings-reveal";
 import { RadioGroup, RadioGroupItem } from "./radio-group";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); delete document.documentElement.dataset.keyboard; });
+it("lazy-mounts persistent content and preserves it after the full collapse", () => {
+  vi.useFakeTimers();
+  const content = (label: string) => <input aria-label={label} defaultValue="Saved draft" />;
+  const view = render(<SettingsReveal open={false} keepMounted>{content("Choice")}</SettingsReveal>);
+  expect(screen.queryByLabelText("Choice")).not.toBeInTheDocument();
+  view.rerender(<SettingsReveal open keepMounted>{content("Choice")}</SettingsReveal>);
+  const input = screen.getByRole("textbox");
+  view.rerender(<SettingsReveal open={false} keepMounted>{content("Updated choice")}</SettingsReveal>);
+  act(() => { vi.advanceTimersByTime(1000); });
+  expect(input).toBeInTheDocument();
+  expect(input).toHaveAccessibleName("Updated choice");
+  expect(input.closest(".settings-reveal")).toHaveAttribute("inert");
+  expect(input.closest(".settings-reveal")).toHaveAttribute("aria-hidden", "true");
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  view.rerender(<SettingsReveal open keepMounted>{content("Updated choice")}</SettingsReveal>);
+  expect(screen.getByRole("textbox")).toBe(input);
+});
 it("retains outgoing content through collapse and cancels removal on reversal", () => {
   vi.useFakeTimers();
   const child = <input aria-label="Choice" defaultValue="Saved draft" />;

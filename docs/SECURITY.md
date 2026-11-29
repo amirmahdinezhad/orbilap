@@ -13,10 +13,10 @@ Install `cargo-audit` and `gitleaks` from their official distributions. Run
 The gate checks all JavaScript dependencies including development tools, scans
 Git-tracked and non-ignored untracked files and Git history with redacted Gitleaks
 output, checks CSP/IPC/updater policy, and audits the resolved Rust dependency union
-for Apple Silicon and Intel macOS against a freshly fetched RustSec database.
+for Apple Silicon macOS against a freshly fetched RustSec database.
 Vulnerabilities and warnings in that union fail the gate. The full lockfile is also
 reviewed and findings for other operating systems are printed separately. The
-supported releases are separate Apple Silicon and Intel macOS builds. Evaluate those findings before adding another
+supported releases target Apple Silicon macOS only, beginning with 1.1.1. Evaluate those findings before adding another
 platform. Keep secrets and local account files outside the repository.
 
 Run the full behavioral checks alongside the gate.
@@ -54,7 +54,7 @@ account import/cancellation, external provider sign-in, focus, refresh, and upda
 check/download followed by the explicit install choice. Use isolated test accounts
 for mutations. Record any flow that could not be exercised.
 
-Build the exact candidate for both macOS architectures. Verify the bundle's code
+Build the exact candidate for Apple Silicon (`aarch64-apple-darwin`) only. Verify the bundle's code
 signature, DMG integrity, checksums and signed updater archive with
 `pnpm run release:verify <directory>`. Use a tampered copy to confirm signature
 verification rejects altered archives. Run upgrade/install tests against a disposable

@@ -2,6 +2,539 @@
 
 ## Current system
 
+Ready reset inventory and quiet balance action (30 November 2026): reset
+balance hover/press remains transparent with no shadow/scale; retain focus ring.
+Prefetch account-scoped inventory when quota confirms available resets. Deduplicate
+pending/open reads within the current workspace/account-membership/usage-refresh
+scope. Pass ready inventory to reset sheets so first paint is actual content,
+without reloading on mount/reopen. Early clicks await the same pending read;
+failures show existing error toast rather than an empty/loading sheet. Discard
+obsolete scope completions and retry failed prefetch; refresh/use invalidates
+view cache. Existing prepare/confirm/consume revalidation remains authoritative.
+Applied emil-design-eng / animate: remove pointer paint/loading flash; existing
+modal motion unchanged.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Generic button hover fill | Transparent inline action | Owner requested no hover background |
+| Inventory fetched on every sheet mount | Prefetched view-scoped inventory | Open with loaded content and no repeated shimmer |
+
+
+Direct reset balance action (30 November 2026): home Codex reset icon/count is
+one transparent text-sized button. Clicking either opens an account-scoped
+Banked resets sheet containing the existing reset inventory/review flow,without
+rename/removal controls. More options retains ordinary account settings with
+its reset section. Preserve count typography/material,tooltip,busy disabled
+state,keyboard activation and return focus to balance. Opening never consumes
+a reset; existing explicit review/confirmation remains. Applied emil-design-eng
+/ animate: reuse shared AppModal motion,static inline action with focus ring.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Read-only reset icon/count | Direct button to account reset inventory | Owner requested clicking icon or count |
+
+
+Grace warning color (30 November 2026): Grace period inherits the confirmed
+payment-warning time color instead of muted metadata ink. Use existing
+home-danger in both themes; preserve regular weight,6px spacing and all status
+conditions. Applied emil-design-eng / animate: color only,no motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Muted grace text beside red deadline | Matching warning color | Owner requested consistent payment warning emphasis |
+
+
+Plus grace-period text (30 November 2026): show plain muted Grace period text
+immediately to the right of the subscription deadline/countdown on home cards
+only for ChatGPT Plus with confirmed paymentRequired, a future provider-reported
+grace deadline and no confirmed ended subscription. Keep6px spacing,existing
+11px metadata type and billing warning/time tooltip. Hide the label when the
+deadline passes or payment is resolved; unknown dates never infer grace access.
+No fixed seven-day duration is assumed. Applied emil-design-eng / animate:
+static inline metadata, no new motion or controls.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Grace deadline shown without its status name | Grace period to the right of time | Owner requested explicit status text |
+
+
+Native menubar provider separator (30 November 2026): draw a centered pipe
+between adjacent distinct provider groups in all three menubar styles, with
+10pt extra width per boundary. Never add leading/trailing pipes or split limits
+within the same provider. Offset subsequent text, provider marks, progress bars
+and reset tracks together. Preserve template tint and fallback plain-text pipes.
+Applied emil-design-eng / animate: static native separator, no motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Adjacent provider usage groups | Pipe between different providers | Owner requested clearer menubar separation |
+
+
+Menubar final-row inset (30 November 2026): remove the bottom12px row padding
+from the final direct Menubar setting (Limit colors). Preserve its top12px inset,
+help text, switch alignment and the modal's existing bottom inset. This avoids
+stacking row padding with the sheet bottom. Provider-card/divider spacing stays
+as approved. Applied emil-design-eng / animate: static spacing only.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Final row bottom padding stacks with sheet inset | Zero bottom padding on final Menubar row | Owner identified excess below Limit colors |
+
+
+Claude & GPT badge row (30 November 2026): start the Claude & GPT limit group
+on a new flex row after any preceding model choices. Keep both period badges
+alongside each other when space permits; natural wrapping remains on narrower
+panels. A non-interactive, aria-hidden break keeps all choices in one Radix
+multi-select group and preserves keyboard order. Antigravity shimmer mirrors
+the same two-row composition. Preserve24px faces,32px targets and8px visible gaps.
+Applied emil-design-eng / animate: static layout refinement, no added motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Claude & GPT can share the Gemini row | Start Claude & GPT on the next row | Owner requested clearer visual grouping |
+
+
+Active badge only (30 November 2026): home account action buttons, monograms
+and plan badges keep their normal neutral background/ink even for the active
+account. Remove active-only styling from these elements. Scope green identity
+tokens to the small Active badge alone; retain its dot/label. Keep neutral card
+material, circular buttons, focus/hover/disabled/busy behavior and disconnected
+warnings. Workspace picker current-card treatment is unchanged. Applied
+emil-design-eng / animate: static status scoping, no new motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Active account tints action buttons/identity details green | Ordinary materials; only Active badge green | Owner requested normal button backgrounds |
+
+
+Neutral active home cards (30 November 2026): active account cards on the home
+panel use the same neutral card fill/shadow as inactive cards in both themes.
+Remove their green surface and inset green ring; preserve the small Active
+label/dot, monogram/plan status treatment, switching semantics and disconnected
+warning edge. Workspace picker current-card presentation is unchanged. Applied
+emil-design-eng / animate: static material only, no new motion or interactions.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Green active account card fill/ring | Neutral home card fill/shadow | Owner requested removing green background |
+| Active card identity | Existing small Active status retained | Keep active account easy to identify |
+
+
+Short Gemini badge copy (30 November 2026): omit the generic Gemini model text
+from visible limit badges, showing only5h/1w. Keep named variants (Carbon/Argon)
+and Claude & GPT distinct; full model/account/period accessible names and saved
+keys remain. Shorten the corresponding generic shimmer faces to48px. Existing
+wrapping protects narrow trays from horizontal overflow. Applied emil-design-eng
+/ animate: copy/placeholder-width only, no motion or interaction changes.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Gemini5h / Gemini1w | 5h /1w | Owner requested shorter badges to reduce wrapping |
+
+
+Quiet badge edges and limit shimmer (30 November 2026): selected compact
+badges retain app pill rounding/selection sheen but remove the inset ring and
+drop shadow. Unselected outline uses the shared border at50% opacity; no hover/
+press paint. Preserve48px minimum width,24px face/32px target and8px gaps.
+Pending provider limits render shared Skeleton shimmer faces matching badge
+geometry: two short placeholders for Codex/Claude, four model-sized placeholders
+for Antigravity. Provider mark/card remain; no visible loading copy or spinner.
+Accessible status text and aria-busy remain until quota success/failure. Shared
+shimmer moves a faint overlay with transform only,1.8s linear; reduced-motion
+and keyboard modality keep it static. Applied emil-design-eng / animate:
+loading state indication, no additional entry/selection animation.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Raised badge with inset ring/shadow | Flat sheen with no ring/shadow, quieter off edge | Owner found the border exaggerated |
+| Spinner and visible loading sentence | Badge-shaped shimmer with accessible status | Match pending content and reduce noise |
+
+
+App-native limit badge material (30 November 2026): compact limit badges use
+pill rounding matching the app's segmented controls, a 48px minimum face/target
+width (was 32px), and 10px horizontal face padding. Preserve 24px visible height,
+32px desktop targets and 8px equal visible gaps. Selected faces share the exact
+segmented selection sheen, fill, shadow and quiet inset edge through one shared
+CSS rule in orbilap.css; unselected faces retain the quiet outline/muted ink.
+Pointer hover/press adds no paint or scaling. Provider card list has 16px bottom
+padding before the following divider. Applied emil-design-eng / animate: shared
+static style/spacing, no new motion; keyboard, focus and reduced motion unchanged.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Small 6px-corner flat badges | App segmented pill material and rounding | Match the existing app controls |
+| 32px minimum width | 48px minimum width | Give short periods a more balanced footprint |
+| Last card touches divider | 16px bottom separation | Restore the section rhythm |
+
+
+Static provider limit cards (30 November 2026): Providers & limits now uses
+shared SettingsCard, an always-visible inset group with a 20px icon rail and
+wrapping limit badges. Remove disclosure triggers/arrows, provider/account
+names and collapsed summaries. Provider names remain accessible group labels;
+no-active-account, loading, error and empty states remain understandable.
+Each active member's limits load on entering Menubar and persist through
+selection/busy rerenders, keyed by workspace/account identity. Preserve 24px
+badge faces, 32px desktop targets, 8px visible gaps, selected/unselected styling,
+keyboard navigation and first/last limit activation. Shared card uses home inset,
+group radius, 12px padding/gap. Applied emil-design-eng / animate: static surface,
+no disclosure animation or hover/press background. Earlier accordion notes are
+historical and superseded for this surface.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Accordion header and summary | Always-visible icon and badge card | Owner requested direct access |
+| Visible provider title | Provider icon, accessible group label | Remove repeated text while preserving identity |
+
+
+Unified compact limit badges (30 November 2026): collapsed summary and expanded
+choices now render the same shared Badge face and LimitBadgeLabel composition.
+Use 24px visible height (down from 36px expanded), 6px corner radius, 11px type,
+2px/6px padding and model + short period without a dot separator. Selected
+choices match the summary's neutral filled material and text exactly; unselected
+choices use a quiet outline/muted ink. Keep 8px visible gaps in both axes and
+32px desktop button targets with 4px transparent vertical padding. This compact
+variant supersedes the previous 44px target/36px pill for these desktop chips.
+Full accessible names, aria-pressed, focus, busy locks, provider selection and
+cached disclosure data remain. Applied emil-design-eng / animate: shared static
+material/composition, existing reveal motion unchanged; no hover/press background.
+
+| Before | After | Why |
+| --- | --- | --- |
+| 36px pill choices and different summary badges | Shared 24px Badge face in both states | Owner requested much shorter matching badges |
+| Dot-separated summary and different typography/material | One label component and selected material | Consistent presentation across disclosure states |
+
+
+Denser provider cards (30 November 2026): omit the active account name from
+Providers & limits headers. Preserve the missing-active-account explanation,
+active account selection and full accessible option names. Reduce visible chip
+gaps from 12px to 8px on both axes: 36px faces inside 44px targets with 4px
+vertical padding and 8px column gaps. Applied emil-design-eng / animate: static
+spacing/copy; retain fixed hover/press material, focus and existing reveal motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Active account subtitle on each card | Provider title and limits only | Owner requested fewer labels |
+| 12px visible gaps | 8px visible gaps in both axes | Tighter spacing with 44px targets preserved |
+
+
+Equal limit-chip gaps (29 November 2026): visible pill faces have a 12px gap
+both horizontally and vertically. The group uses a 12px column gap and no
+additional row gap; each 32px face has 6px transparent target padding above and
+below, retaining the 44px hit area. Applied emil-design-eng / animate: spacing
+only; fixed pointer material, focus and reveal motion unchanged.
+
+| Before | After | Why |
+| --- | --- | --- |
+| 6px horizontal / 12px visible vertical gap | 12px visible gap on both axes | Owner requested equal spacing |
+
+
+Persistent provider details (29 November 2026): provider disclosures lazy-mount
+on first expansion, then keep their data-bearing content mounted while inert
+and aria-hidden when collapsed. Reopening in the same Menubar session reuses
+loaded limits and in-flight reads. Account/workspace identity still keys the
+limits component; leaving the surface releases it. Other disclosures keep the
+existing post-collapse unmount behavior. Applied emil-design-eng / animate:
+remove loading flicker; preserve the existing 200ms reveal, keyboard/reduced
+motion behavior and fixed hover/press material.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Collapse unmounts quota state and reopening fetches again | Lazy-mount once and retain hidden details | Disclosure should not restart data loading |
+
+
+Limit chip refinement (29 November 2026): replace stretched two-column choice
+blocks with compact content-sized pill faces. Keep 44px button targets with
+32px visible faces and transparent vertical target padding; wrap the group with
+6px horizontal gaps. Remove the body’s 28px identity indentation so choices
+use the card width with equal 12px side insets. Within each chip, use muted
+regular model text and semibold tabular short period, without a repeated dot
+separator. Unselected faces use only a quiet edge, selected faces retain home
+action fill/primary ink. No checkbox/icon, hover/press background or scaling.
+Focus wraps the visible face. Preserve model identity, aria-pressed/full names,
+busy locks and existing accordion motion. Applied emil-design-eng and animate:
+static composition; no new animation or dependencies.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Large stretched choice cards inside cards | Compact content-sized chip faces | Reduce nested visual weight |
+| Equal emphasis and repeated separators | Muted model + stronger short period | Faster scanning |
+| Indented body wastes available width | Equal card side insets | More compact wrapping at tray width |
+
+Compact limit periods (29 November 2026): use 5h / 1w / 1mo for visual period
+labels in both selectable badges and collapsed summaries. Preserve model names,
+full accessible labels/descriptions, stored keys and selection behavior. Applied
+emil-design-eng / animate: text-only refinement, no motion change.
+
+| Before | After | Why |
+| --- | --- | --- |
+| 5-hour / Weekly / Monthly | 5h / 1w / 1mo | Owner requested compact period labels |
+
+Selectable limit badges (29 November 2026): replace expanded limit checkboxes,
+model row titles and period column headings with one grid of self-contained
+badge cards. Each contains its model and period (Gemini · 5-hour, Claude & GPT ·
+Weekly); plain provider windows retain 5-hour / Weekly. Reuse shared Radix
+ToggleGroup multiple and new SelectableBadge wrapper in the UI layer. Pressed
+state uses home action fill/primary ink, unpressed uses neutral hover material
+with a quiet edge. This is selection feedback only: hover/press keep each
+state's background fixed, with no paint layers or scaling. Equal grid columns,
+44px minimum targets, wrapping labels, full accessible names, aria-pressed,
+arrow-key focus and Enter/Space activation. Existing busy locks, provider writes,
+summary badges only when collapsed and accordion motion remain. Remove the
+superseded matrix CSS. Applied emil-design-eng and animate: no new motion;
+reuse the existing reveal. No new dependency or primitive control.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Model titles, column headings and checkboxes | Self-contained selectable badge cards | Owner requested badge-only choices |
+| Separate control mark | Filled selected badge / neutral unselected badge | Clear selection without checkbox chrome |
+
+Reduce repeated limit content (29 November 2026): provider-card summaries/badges
+are visible only while collapsed; when expanded, keep their selection description
+screen-reader-only and show the editable choices once. Hide redundant No limits
+text in the expanded card as well. Summary uses the same reversible reveal
+with semantic span wrappers inside the header Button, so header and body sizes
+change smoothly in opposite directions. For multiple Antigravity model groups sharing
+the same two/three periods, show one header per period and an aligned checkbox
+matrix. Keep full account/model/period accessible checkbox names and model row
+labels. Unequal/single model sets retain the flexible original labeled choices.
+Matrix rows retain 44px hit spacing and responsive model wrapping. Preserve static
+card material, keyboard navigation, selection writes and existing reveal motion.
+Applied emil-design-eng / animate: simplify visible information, no new motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Badges/status repeat expanded checkbox state | Summary only in collapsed card | Display each choice once |
+| Same period labels repeated per model | One set of period column headings | Remove repeated text while retaining model distinctions |
+
+Provider cards and selected-limit badges (29 November 2026): use shared
+SettingsDisclosure provider-card variant, home inset surface and group radius,
+with 8px between cards instead of dividers. Header contains provider mark/name,
+muted active account and neutral wrapping Badge metadata for selected windows
+(e.g. 5-hour / Weekly, Carbon · Weekly). Badges are read-only; the entire header
+remains the single accessible accordion trigger. Provide a comma-separated
+accessible selection description. No limits / Automatic / Unavailable remain
+quiet plain-text states. Resolve plan defaults from the same selection function
+as checkbox controls once quota is loaded, then retain that quota metadata for
+collapsed cards; explicit saved choices always take priority.
+
+Cards retain their surface at rest, hover, press and open; trigger backgrounds,
+paint pseudos and press scaling remain suppressed. Preserve single-open local
+accordion state, first/last limit activation, up/down arrows, keyboard navigation,
+busy locks and existing 200ms reversible reveal. Body inset aligns options under
+identity. Applied emil-design-eng / animate: static composition with existing
+state-indication motion; no extra animation or dependencies.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Flat provider rows separated by dividers | Quiet spaced cards in existing inset material | Owner approved card presentation |
+| Trailing selected-limit count | Actual selected limits as neutral badges below identity | Understand choices without expansion |
+| Implicit defaults stay Automatic | Same defaults as checkboxes once quota is known | Keep badges truthful and synchronized |
+
+Coordinated provider accordion (29 November 2026): the provider list is one
+single-open, collapsible accordion using controlled shared SettingsDisclosure.
+Open the first enabled provider initially; keep expansion local after that.
+Header arrow keys / Home / End move focus between enabled headers, while
+Enter/Space toggles expansion. Expanding another service collapses the previous
+one without changing selected limits or writing settings. Header metadata retains
+account identity; a muted trailing summary shows explicit selected limit count,
+No limits, Automatic for unresolved plan defaults, or Unavailable without an
+active member. Keep down-closed/up-open arrows and transparent pointer states.
+Reversible existing 200ms reveal and immediate keyboard/reduced-motion behavior
+remain. Applied emil-design-eng and animate; no dependency or native changes.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Independent rows can all remain open | Coordinated single-open accordion | Keep long limit lists manageable |
+| Closed rows hide selection state | Compact count / selection status beside chevron | Show which providers contribute usage |
+| Only individual trigger activation | Arrow/Home/End header focus and Enter/Space toggle | Complete accordion keyboard interaction |
+
+Provider accordion arrows (29 November 2026): point down when collapsed and up
+when expanded. Reuse the existing shared chevron and its reversible transition;
+keyboard/reduced-motion changes remain immediate. Applied emil-design-eng and
+animate: state indication, no new motion system.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Right when closed / down when open | Down when closed / up when open | Owner requested upward open-state arrow |
+
+Provider limit accordions (29 November 2026): replace each provider enable switch
+with the shared SettingsDisclosure provider variant. Expansion is local UI state,
+independent of enabled providers and saved limit choices. Initially reveal enabled
+providers; opening/closing never writes preferences. Show active account metadata
+in the trigger and only load its quota when expanded. Disabled/no-active states
+retain membership boundaries and recovery copy. Choosing the first checkbox saves
+that window and enables its provider atomically; clearing its last window disables
+only that provider. Preserve other providers/windows and legacy plan defaults.
+Previously disabled providers show unchecked choices until explicitly selected.
+
+Triggers are transparent at rest, hover, press and open; suppress painted pseudo
+layers and press scaling. Use the existing 200ms reversible SettingsReveal grid/
+opacity transition and chevron rotation with --ease-out. Immediate inert/aria-hidden
+on collapse; retained exit content and fast reversal; keyboard/reduced motion
+remain instant. Reuse shared Button, icons, focus, row insets and text tokens.
+Applied emil-design-eng and animate: state indication, existing CSS accordion
+motion, no new dependency. This supersedes provider switch/reveal rules below.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Provider switch gates visibility and enablement | Independent accordion plus limit checkboxes | Opening choices should not change displayed usage |
+| Switch can be on with no selected limits | First/last checkbox enables/disables provider | Limit selection owns displayed usage |
+| Potential shared ghost hover/press layers | Transparent provider trigger in every pointer state | Owner explicitly requested no background feedback |
+
+Always-on reset updates (29 November 2026): remove the Show reset updates row
+and its section/help. Home always mounts the single Codex reset notice when
+profiles are loaded, ignoring legacy false visibility fields. Live data validity,
+source timing, predictions, polling cadence and per-notice dismissal remain.
+Usage now shows display direction, then the existing divider, then both
+switching sections. Applied emil-design-eng / animate: existing controls and
+notice behavior reused; no new motion. Supersedes reset visibility options below.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Reset visibility switch and saved off state | No switch; reset notice always enabled | Owner requested automatic display |
+
+Menubar provider/footer padding (29 November 2026): all switch and provider
+rows share 12px block padding with a 48px minimum. Remove provider-list bottom
+padding; its last provider row owns the space before the Limit colors divider.
+Keep the 16px top inset for its section heading. This supersedes the prior
+provider-list 16px bottom inset and 6px/8px row padding. Applied emil-design-eng /
+animate: static correction, shared controls/themes/interaction rules retained.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Last provider gains 16px extra space below; Limit colors uses 6px padding | Provider/footer rows own equal 12px top/bottom padding | Symmetric space against section dividers |
+
+Usage reset heading (29 November 2026): omit the visible Codex resets title,
+leaving the Show reset updates switch and its explanation. Keep a concise
+accessible section name and the divider before automatic switching. Applied
+emil-design-eng / animate: static copy removal, existing controls and motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Codex resets title above Show reset updates | Switch and help only | Owner requested removal of the redundant title |
+
+Usage section separation (29 November 2026): place one shared settings-divider
+between Codex reset updates and the following automatic-switching sections,
+with equal 16px block margins. Keep the Codex and Antigravity switching sections
+together after the separator. Reuse the theme divider token, existing typography
+and controls. Applied emil-design-eng / animate: static grouping, no new motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Reset and automatic-switching cards follow each other | One divider after reset updates | Separate reset information from account switching |
+
+Settings typography (29 November 2026): one shared text hierarchy across
+General, Usage, Menubar and Updates, scoped to settings-card in orbilap.css.
+Section titles use settings-section-title: 12px / 600 / primary ink. Option
+labels, including illustrated choices and enabled checkbox labels, use
+13px / 500 / primary ink. Help, account metadata, model labels and update
+version/status text use 12px / 400 / muted ink. All use 1.5 line-height and
+zero tracking. Checked boxes retain their mark/tint without changing text weight.
+Align section titles with their content (zero inline margin). Format-card
+horizontal padding is 6px so 13px labels fit at tray width; wrap at word
+boundaries. Display format
+uses a real h3 with its existing accessible association. Keep the dialog title,
+numeric previews, shared buttons and segmented navigation in their existing
+roles; retain error colors and disabled opacity. Applied emil-design-eng and
+animate: static type correction, no new motion or control geometry.
+
+| Before | After | Why |
+| --- | --- | --- |
+| General headings 13/600 primary, Usage headings 11/500 muted | All section titles 12/600 primary | Equal semantic roles share emphasis |
+| Option labels vary 11–13px and 500–650 weight | All option labels 13/500 primary | Stable reading hierarchy across tabs and selection |
+| Descriptions and metadata vary in size/leading | 12/400 muted with 1.5 leading | Consistent secondary text |
+
+Menubar padding correction (29 November 2026): use symmetric 12px block
+padding and centered contents for format cards; retain the shared row geometry.
+Flat Menubar containers have no additive grid gaps: switch rows sit directly
+against dividers, with their own symmetric padding. Preview/format and provider
+blocks own their 16px spacing. Settings' scroller uses equal 4px padding to contain the shared
+switch's 3px horizontal hit slop and focus rings; horizontal scrolling is disabled
+while vertical scrolling remains available. Preserve shared hit targets, themes,
+keyboard/pointer and reduced-motion feedback. Applied emil-design-eng / animate:
+static spacing and overflow correction; no new motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Format padding 12px top / 10px bottom, unequal list edges | 12px both sides; rows meet their dividers directly | Symmetric item and section spacing |
+| Switch hit slop extends past a 2px scroller inset | 4px inset with horizontal scrolling disabled | Keep targets and focus inside the scroll viewport |
+
+Menubar spacing refinement (29 November 2026): the tab is named Menubar.
+Remove Show app logo's fallback explanation per owner request. Reuse shared
+settings-flow (16px between blocks/dividers) and settings-flow-heading (8px
+between a heading and its content) at each nesting level, replacing additive
+preview/divider/heading margins. Keep the shared 48px switch rows and existing
+provider identity rows, controls, themes and interaction states. Provider limit
+bottom inset follows the 8px rhythm. Applied emil-design-eng and animate:
+static layout correction; preserve existing reveal motion, no new animation.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Display tab; explanatory app-logo subtitle | Menubar tab; logo label only | Owner requested these labels |
+| Mixed margins and spacing at nested boundaries | Shared 16px section / 8px heading gaps | Consistent spacing without accumulated margins |
+
+Menu bar settings are one continuous flow, separated by shared settings-divider
+rules instead of inset groups, section cards or an Appearance disclosure. Keep
+usage enablement first, live synthetic preview and format choices, logo/initial
+switches, provider limits and warning colors in that order. Provider limits keep
+the existing reversible reveal; turning Menu bar usage off hides its dependents.
+Display formats use the existing menubar-style visual choice control with the
+actual timeline, percentage and bar samples. Omit the circular radio mark;
+retain single-choice semantics, accessible names/descriptions, arrow-key and
+Space behavior, busy locks and persistent focus. Three equal columns fit tray
+width; labels may wrap. Shared visual-choice focus and busy states apply to both
+usage direction and format controls. Keyboard/reduced motion are immediate.
+Applied local emil-design-eng and animate; no added animation or dependency.
+This supersedes the Appearance disclosure and section grouping below.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Nested inset groups and closed Appearance settings | Continuous settings with dividers | Owner requested one uninterrupted flow |
+| Text options with radio dots | Direct timeline, percentage and bar choices | Show the actual menu bar appearance |
+
+Settings copy (owner correction, 29 November 2026): retain short, visible
+explanations for switches with non-obvious behavior: reset announcements and
+predictions, Codex/Antigravity automatic switching, the 15% color threshold and
+app-logo fallback. Keep their accessible description associations. Only omit
+redundant disabled-menu-bar/provider instructions. Conditional rotation and
+session-reopen guidance stays concise. This supersedes the earlier overly broad
+copy reduction. Reuse home controls, spacing, themes and existing focus/pointer/
+reduced-motion behavior. Applied emil-design-eng and animate: no new motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Essential switch help hidden or removed | Short visible explanations for non-obvious behavior | Owner requested selective copy reduction |
+
+Owner decision, 29 November 2026: Floating usage is removed from the app.
+Display contains Menu bar settings only. The prior Floating specifications below
+are historical and superseded. Reuse existing controls and reveal behavior;
+no new motion, geometry or theme overrides. Applied emil-design-eng and animate.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Display contains Floating preview and provider controls | Display contains Menu bar only | Owner removed the complete Floating feature |
+
+Subscription expiry sorting puts ChatGPT Plus accounts with provider-confirmed
+payment grace still in effect ahead of regular subscriptions in both directions.
+Within each group, honor the selected deadline direction; retain stable ties and
+unknown deadlines last. Reuse the home cards, shared sorting controls and existing
+AnimatedAccountList behavior. Apply emil-design-eng and animate: no new motion,
+keyboard/reduced-motion changes, controls or theme styling.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Regular billing date can precede a Plus grace account | Current Plus grace group first, then deadline order | Use the extra week before regular subscriptions |
+
+Floating's master switch reveals its preview and Providers & limits together.
+When disabled, keep only Show floating usage visible; retain saved provider and
+limit choices. Reuse SettingsReveal's reversible 200ms collapse, immediate inert
+and aria-hidden state, and instant keyboard/reduced-motion behavior. Applied
+emil-design-eng and animate: reuse existing state-indication motion and controls.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Disabled Floating still shows preview and disabled provider controls | Master switch hides all subordinate content | Owner requested options only while Floating is enabled |
+
 SettingsDisclosure uses the shared Button --button-min-height token at 3rem,
 matching 48px settings rows. This prevents the later dialog Button rule from
 shrinking Appearance to 36px when closed. Keep the same header height when open.

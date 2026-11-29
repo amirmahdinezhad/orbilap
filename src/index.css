@@ -1418,6 +1418,17 @@ button.ui-switch:disabled { opacity: 0.45; cursor: default; }
 }
 .ui-skeleton.plan-badge > span { visibility: hidden; }
 @keyframes ui-pulse { 50% { opacity: 0.45; } }
+.ui-skeleton-shimmer { position: relative; overflow: hidden; isolation: isolate; animation: none; }
+.ui-skeleton-shimmer::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--home-text) 9%, transparent), transparent);
+    transform: translateX(-100%); animation: ui-shimmer 1.8s linear infinite;
+}
+@keyframes ui-shimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+    .ui-skeleton-shimmer::after { animation: none; transform: none; opacity: 0; }
+}
+:root[data-keyboard="true"] .ui-skeleton-shimmer::after { animation: none; transform: none; opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
     .ui-slider-thumb, .ui-switch, .ui-switch-thumb, .ui-progress-indicator { transition: none; }
     .ui-skeleton, .loading-spinner { animation: none; }

@@ -341,7 +341,7 @@ describe("restored global settings tabs", () => {
   it("resets global values without replacing workspaces or account preferences", async () => {
     const { setAppSettings } = await import("../api"); const user = userEvent.setup(); renderModal();
     await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
-    expect(setAppSettings).toHaveBeenCalledExactlyOnceWith({ refreshIntervalSecs: 60, usageShowRemaining: true, panelShortcut: { enabled: false, accelerator: "super+shift+KeyO" }, floatingUsage: { enabled: false, provider: "codex", mode: "badge" } });
+    expect(setAppSettings).toHaveBeenCalledExactlyOnceWith({ refreshIntervalSecs: 60, usageShowRemaining: true, panelShortcut: { enabled: false, accelerator: "super+shift+KeyO" } });
   });
   it("supports keyboard navigation between tabs", async () => {
     const user = userEvent.setup(); renderModal(); const general = screen.getByRole("tab", { name: "General" });

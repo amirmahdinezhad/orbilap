@@ -12,7 +12,7 @@ import {
 import { relaunch } from "@tauri-apps/plugin-process";
 import { getVersion } from "@tauri-apps/api/app";
 import { prettyError, quitApp, setAppSettings, setSettings } from "../api";
-import { DEFAULT_APP_SETTINGS, DEFAULT_FLOATING_USAGE, DEFAULT_PANEL_SHORTCUT, type AppSettings, type AppState, type CodexProfilesState, type ClaudeProfile } from "../types";
+import { DEFAULT_APP_SETTINGS, DEFAULT_PANEL_SHORTCUT, type AppSettings, type AppState, type CodexProfilesState, type ClaudeProfile } from "../types";
 import {
   applyDisplayPrefs,
   DEFAULT_DISPLAY_PREFS,
@@ -28,7 +28,6 @@ import { AppLogo } from "../logos";
 import { DownloadIcon, LogoutIcon, RefreshIcon, ResetIcon, SearchIcon, SpinnerIcon } from "../icons";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 import { ReleaseNotesDialog } from "./ReleaseNotesDialog";
-import { FloatingUsageSettings } from "./FloatingUsageSettings";
 import { PanelShortcutSettings } from "./PanelShortcutSettings";
 import { UpdateDot } from "./ui/update-dot";
 import { loadSeenUpdates, saveSeenUpdates } from "../updateNotices";
@@ -97,7 +96,7 @@ type SettingsTab = "general" | "usage" | "menu-bar" | "updates";
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
   { id: "usage", label: "Usage" },
-  { id: "menu-bar", label: "Display" },
+  { id: "menu-bar", label: "Menubar" },
   { id: "updates", label: "Updates" },
 ];
 
@@ -305,7 +304,7 @@ export function SettingsModal({
   const resetAll = useCallback(() => {
     // Reset global preferences without replacing workspace membership or policies.
     void updatePrefs({ refreshIntervalSecs: DEFAULT_APP_SETTINGS.refreshIntervalSecs,
-      usageShowRemaining: DEFAULT_APP_SETTINGS.usageShowRemaining, panelShortcut: DEFAULT_PANEL_SHORTCUT, floatingUsage: DEFAULT_FLOATING_USAGE }).then((saved) => {
+      usageShowRemaining: DEFAULT_APP_SETTINGS.usageShowRemaining, panelShortcut: DEFAULT_PANEL_SHORTCUT }).then((saved) => {
       if (!saved) return;
       setDisplay(resetDisplayPrefs()); setDisplayState({ ...DEFAULT_DISPLAY_PREFS });
       notify("Settings reset to defaults", "ok");
@@ -360,7 +359,7 @@ export function SettingsModal({
             onPointerDownCapture={() => setKeyboardNavigation(false)}
             onKeyDownCapture={() => setKeyboardNavigation(true)}
           >
-            {workspace ? <WorkspaceSettings key={workspace.id} open={open} workspace={workspace} state={state} profiles={profiles} claudeAccounts={claudeAccounts} onChanged={onChanged} onBusyChange={setWorkspaceBusy} floatingSettings={(availableProviders, activeAccounts, activeAccountNames) => <FloatingUsageSettings workspaceId={workspace.id} activeAccounts={activeAccounts} activeAccountNames={activeAccountNames} availableProviders={availableProviders} preferences={app.floatingUsage ?? DEFAULT_FLOATING_USAGE} disabled={saving} onSave={floatingUsage => void updatePrefs({ floatingUsage })} />} /> : null}
+            {workspace ? <WorkspaceSettings key={workspace.id} open={open} workspace={workspace} state={state} profiles={profiles} claudeAccounts={claudeAccounts} onChanged={onChanged} onBusyChange={setWorkspaceBusy} /> : null}
             <TabsContent value="general" className="settings-panel settings-general">
               <section
                 className="settings-section settings-group"
@@ -390,7 +389,7 @@ export function SettingsModal({
                 onSave={panelShortcut => updatePrefs({ panelShortcut })} />
               <section className="settings-section settings-choice" aria-labelledby="refresh-interval-label">
                 <div className="settings-choice-heading">
-                  <h3 id="refresh-interval-label">Refresh interval</h3>
+                  <h3 className="settings-section-title" id="refresh-interval-label">Refresh interval</h3>
                 </div>
                 <RefreshInterval
                   value={app.refreshIntervalSecs}
@@ -401,7 +400,7 @@ export function SettingsModal({
                 />
               </section>
               <section className="settings-section settings-choice" aria-labelledby="theme-label">
-                <h3 id="theme-label">Theme</h3>
+                <h3 className="settings-section-title" id="theme-label">Theme</h3>
                 <ToggleGroup
                   type="single"
                   disabled={saving}
@@ -535,7 +534,7 @@ function UpdateRows({
       <div className="update-brand">
         <AppLogo />
         <div>
-          <h3>Orbilap</h3>
+          <h3 className="settings-section-title">Orbilap</h3>
           {import.meta.env.DEV && phase.kind === "preview-installed" ? <p>Preview {phase.version} complete</p>
             : !update ? <p>Version <span>{currentVersion ?? "…"}</span></p> : null}
         </div>

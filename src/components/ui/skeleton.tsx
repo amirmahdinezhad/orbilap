@@ -1,11 +1,11 @@
 import type { ComponentProps } from "react";
 import { cn } from "../../lib/utils";
 
-function Skeleton({ className, ...props }: ComponentProps<"span">) {
+function Skeleton({ className, shimmer = false, ...props }: ComponentProps<"span"> & { shimmer?: boolean }) {
   return (
     <span
       data-slot="skeleton"
-      className={cn("ui-skeleton", className)}
+      className={cn("ui-skeleton", shimmer && "ui-skeleton-shimmer", className)}
       aria-hidden="true"
       {...props}
     />

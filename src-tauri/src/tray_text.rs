@@ -29,6 +29,21 @@ pub fn provider_name(provider: Option<&str>) -> &str {
     match provider { Some("codex") => "Codex", Some("claude") => "Claude", Some("antigravity") => "Antigravity", _ => "Orbilap" }
 }
 
+fn provider_boundary(labels: &[Label], index: usize) -> bool {
+    index > 0 && labels[index].provider.is_some() && labels[index - 1].provider.is_some()
+        && labels[index].provider != labels[index - 1].provider
+}
+
+pub fn fallback_text(labels: &[Label]) -> String {
+    let mut text = String::new();
+    for (index, label) in labels.iter().enumerate() {
+        if index > 0 { text.push_str(if provider_boundary(labels, index) { " | " } else { "  " }); }
+        if label.show_provider { text.push_str(provider_name(label.provider.as_deref())); text.push(' '); }
+        text.push_str(&label.text);
+    }
+    text
+}
+
 #[cfg(target_os = "macos")]
 fn provider_mark(provider: Option<&str>) -> Option<Image<'static>> {
     let bytes: &[u8] = match provider? {
@@ -104,7 +119,9 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
             let width = (caption_space + content_width + timeline_gap).ceil() as u32 + 12;
             (runs, caption, caption_attrs, caption_space, progress, bar_labels, bar_label_attrs, bar_label_space, width, timeline)
         }).collect();
-        let width = app_logo_space + layouts.iter().map(|layout| layout.8).sum::<u32>();
+        let separator_width = 20u32;
+        let width = app_logo_space + layouts.iter().map(|layout| layout.8).sum::<u32>()
+            + (0..labels.len()).filter(|&i| provider_boundary(labels, i)).count() as u32 * separator_width;
         let height = 36u32;
         let bitmap = NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bitmapFormat_bytesPerRow_bitsPerPixel(
             NSBitmapImageRep::alloc(), std::ptr::null_mut(), width as isize, height as isize, 8, 4, true, false, NSDeviceRGBColorSpace,
@@ -114,7 +131,14 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
         let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)?;
         NSGraphicsContext::saveGraphicsState_class(); NSGraphicsContext::setCurrentContext(Some(&context));
         let mut x = f64::from(app_logo_space) + 6.0;
-        for (label, layout) in labels.iter().zip(&layouts) {
+        for (index, (label, layout)) in labels.iter().zip(&layouts).enumerate() {
+            if provider_boundary(labels, index) {
+                let pipe = NSString::from_str("|");
+                let attributes = attrs(25.0, accent, false);
+                let size = pipe.sizeWithAttributes(Some(&attributes));
+                pipe.drawAtPoint_withAttributes(NSPoint::new(x - 6.0 + (f64::from(separator_width) - size.width) / 2.0, (36.0 - size.height) / 2.0), Some(&attributes));
+                x += f64::from(separator_width);
+            }
             let (runs, caption, caption_attrs, caption_space, progress, bar_labels, bar_label_attrs, _, w, timeline) = layout;
             if let Some(caption) = caption {
                 let size = caption.sizeWithAttributes(Some(caption_attrs));
@@ -157,7 +181,8 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
             } }
         }
         let mut x = app_logo_space;
-        for (label, layout) in labels.iter().zip(&layouts) {
+        for (index, (label, layout)) in labels.iter().zip(&layouts).enumerate() {
+            if provider_boundary(labels, index) { x += separator_width; }
             if label.show_provider {
                 if let Some(mark) = provider_mark(label.provider.as_deref()) {
                     for py in 0..mark.height() { for px in 0..mark.width() {
@@ -266,6 +291,25 @@ pub fn render(_labels: &[Label], _monochrome: bool, _accent: [u8; 3], _style: Me
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
+    #[test]
+    fn pipes_separate_providers_without_splitting_their_own_limits() {
+        let color = [28; 3];
+        let label = |provider: &str| Label { provider: Some(provider.into()), show_provider: false,
+            text: "72%".into(), caption: None, color, segments: vec![("72%".into(), color)],
+            metrics: vec![Metric { label: None, fraction: Some(0.72), time_marker: None, reset_fraction: Some(0.5), color }] };
+        assert_eq!(fallback_text(&[]), "");
+        assert_eq!(fallback_text(&[label("codex")]), "72%");
+        assert_eq!(fallback_text(&[label("codex"), label("codex"), label("claude"), label("antigravity")]), "72%  72% | 72% | 72%");
+        for style in [MenuBarStyle::Percentages, MenuBarStyle::Progress, MenuBarStyle::ResetTimeline] {
+            let single = render(&[label("codex")], true, color, style, false, true).unwrap();
+            let same = render(&[label("codex"), label("codex")], true, color, style, false, true).unwrap();
+            let mixed = render(&[label("codex"), label("claude")], true, color, style, false, true).unwrap();
+            assert_eq!(mixed.width(), same.width() + 20);
+            let visible = (0..36).any(|y| (single.width()..single.width()+20).any(|x|
+                mixed.rgba()[((y*mixed.width()+x)*4+3) as usize] > 0));
+            assert!(visible, "separator must be painted for {style:?}");
+        }
+    }
 
     #[test]
     fn progress_renders_a_fractionally_positioned_reset_marker() {

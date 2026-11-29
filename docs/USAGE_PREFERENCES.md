@@ -4,20 +4,37 @@ Orbilap renders menu-bar usage as numeric percentages or horizontal progress
 bars, selected per workspace. The existing tray panel remains mounted between
 clicks; no embedded release assets or new port are used during development.
 
+## Provider limit selection · 29 November 2026
+Providers & limits uses static cards with a provider icon and always-visible
+24px selectable badges. Provider/account names, disclosure triggers, arrows
+and repeated summaries are absent. Provider identity remains in accessible
+card/group labels. Active account limits load on entering Menubar and remain
+mounted through selection and busy rerenders; workspace/account identity changes
+remount their details. Selected badges use neutral fill; unselected badges use
+a quiet outline. Pending reads show shared badge-shaped shimmer placeholders
+with accessible status, replacing visible loading copy/spinner; reduced motion
+and keyboard modality use static placeholders. Cards have fixed home inset
+material and no hover/press paint.
+Selecting a limit saves accountWindows and
+menuBarProviders together: first choice enables the provider, last removal
+removes it. Other providers and saved account choices remain intact. Legacy
+plan-based defaults are preserved for already-enabled providers. Disabled
+providers start with unchecked choices. The sections below include earlier
+interaction descriptions superseded by this rule.
+
 ## Workspace controls
 
-Workspace settings has General, Usage and Menu bar tabs. Account cards provide separate
+Settings has General, Usage, Menubar and Updates tabs. Account cards provide separate
 rename/removal settings; connection recovery opens its own popup from Usage.
 Add account handles new saved logins. Removing the Accounts tab retains every
 saved credential and workspace membership.
 
-Display switches default to on. Menu bar usage starts with a provider
-picker restricted to providers with accounts in the current workspace, then a
-single-account picker. There is no all-accounts option. `usage.menuBarAccountId`
-persists that choice; a missing or removed choice falls back to the provider’s
-active workspace member, then its first member. Limit toggles belong only to
-that account and use its reported or previously learned limit buckets.
-Workspace `usage.accountWindows` overrides older account-level window selections.
+Display switches default to on. Menubar includes only providers with accounts
+in the current workspace and follows each provider's live active member.
+There is no account picker in this section. Limit checkboxes use that account's
+reported or previously learned buckets. Workspace `usage.accountWindows`
+overrides older account-level window selections. Provider accordion expansion
+is independent of those saved choices and never changes live display itself.
 Empty selections display no percentages. A provider outage preserves selections
 and renders missing values as unavailable rather than borrowing another login.
 
@@ -136,16 +153,16 @@ storage. New profiles may omit their name; renames require a nonempty name.
 
 ## Public reset estimates
 
-Workspace Usage has a `Show reset updates` master (`usage.showCodexResets`, default
-true). Turning it off unmounts the provider notice and stops its requests.
-One notice appears below the Codex heading, never inside each account card.
-Upcoming announcements take priority, then confirmed resets from the last 24
-hours, then optional possible-reset watches. Completion requires fresh source
-metadata; an elapsed countdown alone never confirms a reset.
-The dependent `Include reset predictions` toggle adds estimated chances and explicitly explains that predictions are unconfirmed. The independent saved
-refetch interval defaults to five minutes; visibility defaults to enabled. The saved
-interval controls both the frontend timer and shared native cache, including
-failed requests. Announced resets remain visible when estimates are disabled.
+Reset announcements and predictions are always enabled. There is no visibility
+or predictions toggle in Usage. Legacy `usage.showCodexResets` and
+`showProbableResets` fields remain readable for saved-file compatibility but do
+not suppress the notice. One notice appears below the Codex heading, never
+inside each account card. Fresh upcoming announcements take priority over
+possible-reset watches; stale, expired or unavailable data renders no notice.
+Completion requires fresh source metadata; an elapsed countdown alone never
+confirms a reset. Predictions remain unconfirmed. The saved refetch interval
+defaults to five minutes and controls the frontend timer and shared native cache,
+including failed requests. Existing per-announcement dismissal remains available.
 Possible resets show the source probability and remaining forecast window, for
 example `within 23h, tomorrow at 08:22`. The clock and relative day use the
 device's timezone; the deadline is the source's watch expiry, not a confirmed
@@ -229,38 +246,8 @@ shortcut leaves the app usable and reports its error in General. Other global
 settings updates preserve the shortcut. Shortcut IPC is restricted to the main
 window; the plugin's arbitrary frontend registration commands are not enabled.
 
-## Floating usage
+## Removed Floating usage
 
-Settings → Display → Floating selects services independently. Their individually selected
-Floating limits are segments of one progress ring in one 60-point circle: Codex is white, Claude coral, Antigravity uses its solid brand blue #3186FF. Neighboring segments have a 7% circumference gap with round caps.
-Order is stable clockwise from the top. Background stays pure black in both
-themes and every interaction state. Native frame is 72 points including transparent padding for
-all selection counts. The center shows only the transparent Orbilap glyph; percentages/account/limit
-names remain in the accessibility description. The transparent Menu bar glyph remains centered without an app-icon tile. No provider logos, extra counts, modes or popouts.
-Rails and gaps expose each segment’s full extent; endpoint dots are removed.
-Progress ends are rounded. The center glyph uses static silver shading, no tile
-background and proportionally scaled circular artwork.
-Unknown/expired readings use muted unfilled tracks with a centered dash when all are unavailable. The existing remaining/used
-preference determines each arc. Click to open the panel; drag the ring area.
-The native monitor/cache, private positions and settings guards are unchanged.
-
-Floating has no hover tooltips on sectors or the center. The main button keeps
-its full accessible summary. Center glyph is 20pt; rails and progress retain
-explicit rounded SVG arc ends.
-
-Floating follows the active workspace Limit colors toggle and the same fixed
-red rule: less than 15% remaining, regardless of remaining/used display direction.
-At 15% or above, or with the toggle off, it keeps its provider color.
-Unknown/expired data never produces warning fill. No additional polling or IPC.
-
-Floating provider rows and ring sectors require an active account in the current
-workspace. Saved defaults are not a login. Turning Show floating usage off disables
-the provider controls and dims the preview. Unavailable providers are hidden while
-their saved choices are retained. With no eligible selected provider, hide the orb.
-
-Choose one Floating limit beneath each selected provider (Antigravity groups model
-periods like Menu bar). The choice is independent of Menu bar and stays in private
-machine preferences per provider. Existing settings keep the first Menu bar limit
-until changed. Options come from the current monitor cache through main-only IPC;
-no second quota poll or credential probe. Unavailable saved limits stay selected
-and render an unfilled reading. Provider/toggle disabled and eligibility rules apply.
+Owner decision, 29 November 2026: Floating usage is no longer available.
+Legacy floatingUsage preferences are ignored and dropped by the existing private
+settings rewrite. Menu bar usage and its account preferences remain available.

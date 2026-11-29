@@ -58,7 +58,7 @@ interface Props {
   busy: boolean;
   checkingId?: string | null;
   switchingId?: string;
-  onManage: (id: string, hasBankedResets?: boolean) => void;
+  onManage: (id: string, hasBankedResets?: boolean, resetsOnly?: boolean) => void;
   onActivate: (id: string) => void;
   onReconnect?: (id: string) => void;
   revealAccountId?: string | null;
@@ -90,7 +90,7 @@ export function WorkspaceAccounts({ workspace, profiles, app, quotas, busy, chec
   return <section className="workspace-accounts" aria-label="Workspace accounts">
     <ErrorToast message={profiles?.switchError} />
     {profiles ? <h2 className="provider-group-title"><ProviderLogo provider="codex" />Codex <span className="provider-count" aria-label={`${visible.length} Codex ${visible.length === 1 ? "account" : "accounts"}`}>{visible.length}</span></h2> : null}
-    {profiles && (workspace.usage.showCodexResets ?? true) ? <CodexResetNotice refreshKey={quotas} settings={app.codexReset} /> : null}
+    {profiles ? <CodexResetNotice refreshKey={quotas} settings={app.codexReset} /> : null}
     {!loading && visible.length > 0 && !activeId && (missingCodex || !visible.some((profile) => profile.connected)) ? <p className="provider-activation-note">{missingCodex ? "Install Codex CLI or Codex app and sign in, then refresh." : "Reconnect a Codex account before switching."}</p> : null}
     {loading ? <LoadingSkeleton count={profiles ? visible.length : workspace.accountIds.length} initial={false} /> : <AnimatedAccountList className="workspace-account-list">{sortAccounts(visible, sorting.preference, activeId, quotas, now, knownWindows).map((profile) => {
       const isActive = profile.id === activeId;
@@ -102,9 +102,9 @@ export function WorkspaceAccounts({ workspace, profiles, app, quotas, busy, chec
       return <article key={profile.id} data-account-provider="codex" data-account-id={profile.id} tabIndex={-1} ref={(node) => { if (node) cards.current.set(profile.id, node); else cards.current.delete(profile.id); }} className={`workspace-account account-card${isActive && !needsReconnect ? " is-active" : ""}${needsReconnect ? " is-disconnected" : ""}`} data-connection-state={needsReconnect ? "disconnected" : "connected"} aria-label={`${profile.name} account`}>
         <div className="workspace-account-row"><AccountIdentity active={isActive && !needsReconnect} name={profile.name} email={profile.email} subscriptions={[profile.subscription ?? { id: "chatgpt", service: "ChatGPT", plan: profile.plan }]}
           secondaryMeta={hasBankedResets ? <Tooltip content={`${resetCount} banked ${resetCount === 1 ? "reset" : "resets"} available`}>
-            <span className="account-reset-balance" role="img" aria-label={`${resetCount} banked ${resetCount === 1 ? "reset" : "resets"} available`}>
+            <button type="button" className="account-reset-balance" aria-haspopup="dialog" disabled={busy} onClick={event => { event.currentTarget.focus({ preventScroll: true }); onManage(profile.id, true, true); }} aria-label={`${resetCount} banked ${resetCount === 1 ? "reset" : "resets"} available`}>
               <BankedResetsIcon size={13} /><span aria-hidden="true">{resetCount}</span>
-            </span>
+            </button>
           </Tooltip> : null}>
           <PlanBadge subscription={profile.subscription ?? { id: "chatgpt", service: "ChatGPT", plan: profile.plan }} />
         </AccountIdentity><div className="workspace-account-actions">

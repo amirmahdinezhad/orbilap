@@ -13,6 +13,7 @@ import { DeviceSettingsEntry } from "./DeviceSync";
 
 interface Props {
   open?: boolean;
+  resetsOnly?: boolean;
   onExited?: () => void;
   workspace: Workspace;
   provider: AccountProvider;
@@ -20,11 +21,11 @@ interface Props {
   onClose: () => void;
   onChanged: (state: AppState) => void;
   onRename: (name: string) => Promise<void>;
-  bankedReset?: Pick<BankedResetSectionProps, "refreshKey" | "onUsed">;
+  bankedReset?: Pick<BankedResetSectionProps, "refreshKey" | "onUsed" | "initialData">;
 }
 
 /** Keep account identity and removal separate from workspace preferences. */
-export function AccountSettings({ open = true, onExited, workspace, provider, profile, onClose, onChanged, onRename, bankedReset }: Props) {
+export function AccountSettings({ open = true, onExited, workspace, provider, profile, onClose, onChanged, onRename, bankedReset, resetsOnly = false }: Props) {
   const [name, setName] = useState(profile.name);
   const [savedName, setSavedName] = useState(profile.name);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -51,9 +52,9 @@ export function AccountSettings({ open = true, onExited, workspace, provider, pr
     onClose();
     await snapRemoval(card, () => onChanged(next), { pointer, delay });
   });
-  return <AppModal open={open} onExited={onExited} onClose={onClose} returnFocusRef={returnFocus} title="Account settings" cardClass="account-settings" busy={busy} busyMessage={resetBusy ? "Working with reset credits…" : undefined} hasUnsavedChanges={name.trim() !== savedName} detail={<div className="removal-identity"><ProviderLogo provider={provider} /><div><strong dir="auto">{profile.name}</strong>{profile.email ? <span>{profile.email}</span> : null}</div></div>}>
+  return <AppModal open={open} onExited={onExited} onClose={onClose} returnFocusRef={returnFocus} title={resetsOnly ? "Banked resets" : "Account settings"} cardClass="account-settings" busy={busy} busyMessage={resetBusy ? "Working with reset credits…" : undefined} hasUnsavedChanges={name.trim() !== savedName} detail={<div className="removal-identity"><ProviderLogo provider={provider} /><div><strong dir="auto">{profile.name}</strong>{profile.email ? <span>{profile.email}</span> : null}</div></div>}>
     {error ? <ErrorToast message={error} /> : null}
-    <form className="workspace-form account-edit-form" onSubmit={(e) => {
+    {!resetsOnly ? <form className="workspace-form account-edit-form" onSubmit={(e) => {
       e.preventDefault();
       if (!name.trim() || name.trim() === savedName) return;
       void run(async () => {
@@ -63,12 +64,12 @@ export function AccountSettings({ open = true, onExited, workspace, provider, pr
     }}>
       <label>Account name<input aria-label="Account name" required maxLength={64} value={name} disabled={busy} onChange={(e) => setName(e.target.value)} /></label>
       <Button type="submit" variant="default" size="sm" disabled={busy || !name.trim() || name.trim() === savedName}><SaveIcon size={16} />{saving ? "Saving…" : "Save"}</Button>
-    </form>
+    </form> : null}
     {bankedReset ? <BankedResetSection {...bankedReset} accountId={profile.id} disabled={saving || confirmRemove}
       onBusyChange={setResetBusy} onApplied={onClose} /> : null}
-    <DeviceSettingsEntry account={{ provider, id: profile.id }} label={profile.name} disabled={busy}
+    {!resetsOnly ? <><DeviceSettingsEntry account={{ provider, id: profile.id }} label={profile.name} disabled={busy}
       onBusyChange={setDevicesBusy} />
-    <div className="workspace-remove"><Button variant="destructive" disabled={busy} onClick={() => setConfirmRemove(true)}><TrashIcon size={17} />Remove account</Button></div>
+    <div className="workspace-remove"><Button variant="destructive" disabled={busy} onClick={() => setConfirmRemove(true)}><TrashIcon size={17} />Remove account</Button></div></> : null}
     {confirmRemove ? <AccountRemovalDialog provider={provider} profile={profile} workspace={workspace} busy={busy} onClose={() => setConfirmRemove(false)} onConfirm={(forget, pointer) => void remove(forget, pointer)} /> : null}
   </AppModal>;
 }

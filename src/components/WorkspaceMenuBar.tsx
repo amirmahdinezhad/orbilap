@@ -1,16 +1,16 @@
-import { PROVIDER_MARKS, UsageProviderChoice, UsageLimitChoices, UsageLimitsReveal } from "./UsageDisplayControls";
+import { PROVIDER_MARKS, UsageLimitChoices } from "./UsageDisplayControls";
 import { ErrorToast } from "./Toast";
-import { useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { antigravityAccountQuota, claudeProfileQuota, codexProfileQuota, prettyError, type SetupAccount, type QuotaSet } from "../api";
 import { accountWindows, canonicalAccountWindow, codexAccountPreferences } from "../accountPrefs";
 import { DEFAULT_CODEX_ACCOUNT_PREFERENCES, type AppSettings, type ClaudeProfile, type CodexProfile, type Workspace, type WorkspaceUsage } from "../types";
 import { accountInitials } from "./AccountIdentity";
 import { activeProviderAccountId } from "../accountActivity";
 import orbilapMark from "../../src-tauri/icons/tray-template.png";
-import { LoadingRing } from "./ui/loading-ring";
+import { SettingsCard } from "./ui/settings-card";
+import { Skeleton } from "./ui/skeleton";
 import { Switch } from "./ui/switch";
-import { RadioGroup, RadioOption } from "./ui/radio-group";
-import { SettingsDisclosure } from "./ui/settings-disclosure";
+import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 
 
 function MenuBarSample({ style, remaining }: { style: NonNullable<WorkspaceUsage["menuBarStyle"]>; remaining: boolean }) {
@@ -31,7 +31,7 @@ function MenuBarAppearance({ style, provider, initials, showAppLogo, showLogos, 
   provider: ProviderGroup["id"]; initials: string; showAppLogo: boolean; showLogos: boolean; showInitials: boolean; remaining: boolean;
 } & Pick<MenuBarProps, "busy" | "onSave">) {
   const id = useId();
-  return <section className="settings-section menubar-appearance" aria-label="Menu bar appearance">
+  return <div className="menubar-appearance settings-flow" role="group" aria-label="Menu bar appearance">
       <figure className="display-preview menubar-preview" aria-label="Menu bar preview · Sample usage">
         <div className="menubar-preview-sample" aria-hidden="true">
           {showAppLogo ? <span className="menubar-preview-mark" style={{ maskImage: `url(${orbilapMark})` }} /> : null}
@@ -40,18 +40,26 @@ function MenuBarAppearance({ style, provider, initials, showAppLogo, showLogos, 
           <MenuBarSample style={style} remaining={remaining} />
         </div>
       </figure>
-    <SettingsDisclosure title="Appearance" value={{ resetTimeline: "Reset timeline", percentages: "Percentages", progress: "Progress bars" }[style]}>
-      <div className="menubar-format-title" id={`${id}-format`}>Display format</div>
-      <RadioGroup className="menubar-format" orientation="vertical" aria-labelledby={`${id}-format`} aria-disabled={busy}
-        onValueChange={(value) => { if (!busy) void onSave({ menuBarStyle: value as WorkspaceUsage["menuBarStyle"] }); }} value={style}>
-        <RadioOption value="resetTimeline" label="Reset timeline" description="The line shrinks as reset approaches." />
-        <RadioOption value="percentages" label="Percentages" description={remaining ? "Shows the percentage remaining." : "Shows the percentage used."} />
-        <RadioOption value="progress" label="Progress bars" description="Bars show usage. Markers show reset timing." />
-      </RadioGroup>
+    <div className="settings-flow-heading">
+    <h3 className="menubar-format-title settings-section-title" id={`${id}-format`}>Display format</h3>
+    <RadioGroup className="menubar-format" orientation="horizontal" aria-labelledby={`${id}-format`} aria-disabled={busy}
+      onValueChange={(value) => { if (!busy) void onSave({ menuBarStyle: value as WorkspaceUsage["menuBarStyle"] }); }} value={style}>
+      {([
+        ["resetTimeline", "Reset timeline", "The line shrinks as reset approaches."],
+        ["percentages", "Percentages", remaining ? "Shows the percentage remaining." : "Shows the percentage used."],
+        ["progress", "Progress bars", "Bars show usage. Markers show reset timing."],
+      ] as const).map(([value, label, description]) => <RadioGroupItem key={value} value={value}
+        className="menubar-style" aria-label={label} aria-describedby={`${id}-${value}`} aria-disabled={busy}>
+        <span className="menubar-format-sample" aria-hidden="true"><MenuBarSample style={value} remaining={remaining} /></span>
+        <span className="menubar-format-label">{label}</span>
+        <span className="sr-only" id={`${id}-${value}`}>{description}</span>
+      </RadioGroupItem>)}
+    </RadioGroup>
+    </div>
+    <hr className="settings-divider" />
       <div className="menubar-appearance-options">
-        <label className="setting-row"><span className="setting-text"><span className="setting-name">Show app logo</span>
-          <span className="setting-desc" id={`${id}-app-logo`}>Always shown when no usage is displayed.</span></span>
-          <Switch aria-label="Show app logo" aria-describedby={`${id}-app-logo`} checked={showAppLogo} aria-disabled={busy} onCheckedChange={(showAppLogo) => { if (!busy) void onSave({ showAppLogo }); }} />
+        <label className="setting-row"><span className="setting-name">Show app logo</span>
+          <Switch aria-label="Show app logo" checked={showAppLogo} aria-disabled={busy} onCheckedChange={(showAppLogo) => { if (!busy) void onSave({ showAppLogo }); }} />
         </label>
         <label className="setting-row"><span className="setting-name">Show provider logos</span>
           <Switch checked={showLogos} aria-disabled={busy} onCheckedChange={(showProviderLogos) => { if (!busy) void onSave({ showProviderLogos }); }} />
@@ -60,38 +68,52 @@ function MenuBarAppearance({ style, provider, initials, showAppLogo, showLogos, 
           <Switch checked={showInitials} aria-disabled={busy} onCheckedChange={(showAccountName) => { if (!busy) void onSave({ showAccountName }); }} />
         </label>
       </div>
-    </SettingsDisclosure>
-  </section>;
+  </div>;
 }
 
-function ProviderLimits({ group, account, workspace, app, busy, onSave }: Pick<MenuBarProps, "workspace" | "app" | "busy" | "onSave"> & { group: ProviderGroup; account: ProviderGroup["items"][number] }) {
+/** Resolve explicit/legacy choices and plan defaults for visible limit choices. */
+function providerSelectedWindows(provider: ProviderGroup["id"], account: ProviderGroup["items"][number], workspace: Workspace, app: AppSettings, quota?: QuotaSet | null): string[] | undefined {
+  const explicit = workspace.usage.accountWindows?.[account.id];
+  if (explicit !== undefined) return explicit;
+  const preferences = provider === "codex" ? codexAccountPreferences(app, account.id) : DEFAULT_CODEX_ACCOUNT_PREFERENCES;
+  if (preferences.menuBarWindows.length) return preferences.menuBarWindows;
+  if (!workspace.usage.defaultMenuBarLimits) return [];
+  if (!quota) return undefined;
+  const reported = quota.error ? [] : (quota.windows ?? []).filter(w => provider !== "antigravity" || Number.isFinite(w.percent) && w.percent >= 0).map(w => canonicalAccountWindow(w.window) ?? w.window);
+  const plan = provider === "codex" && "plan" in account ? account.plan?.trim().toLowerCase() : null;
+  return (plan === "plus" ? ["5-hour"] : plan === "pro" ? ["weekly"] : ["5-hour", "weekly"]).filter(key => reported.includes(key));
+}
+
+function ProviderLimits({ group, account, workspace, app, busy, enabledProviders, onSave }: Pick<MenuBarProps, "workspace" | "app" | "busy" | "onSave"> & { group: ProviderGroup; account: ProviderGroup["items"][number]; enabledProviders: readonly ProviderGroup["id"][] }) {
   const provider = group.id;
   const [quota, setQuota] = useState<QuotaSet | null>(null);
   const accountId = account.id;
   useEffect(() => {
     let current = true;
     const read = provider === "codex" ? codexProfileQuota : provider === "claude" ? claudeProfileQuota : (id: string) => antigravityAccountQuota(id, true);
-    void read(accountId).catch((e) => ({ provider, error: prettyError(e) } as QuotaSet)).then((quota) => { if (current) setQuota(quota); });
+    void read(accountId).catch((e) => ({ provider, error: prettyError(e) } as QuotaSet)).then((quota) => { if (current) { setQuota(quota); } });
     return () => { current = false; };
   }, [provider, accountId]);
   if (!quota) {
     return <div className="menubar-provider-details">
-      <p className="setting-note menubar-limits-loading" role="status"><LoadingRing size={12} />Loading {group.label} limits…</p>
+      <div className="menubar-limit-options menubar-limits-skeleton" role="status" aria-busy="true">
+        <span className="sr-only">Loading {group.label} limits…</span>
+        {(provider === "antigravity" ? [48, 48, 113, 115] : [48, 48]).map((width, index) =>
+          <Fragment key={index}>
+            {provider === "antigravity" && index === 2 ? <span className="limit-row-break" aria-hidden="true" /> : null}
+            <span className="limit-skeleton-target"><Skeleton shimmer className="limit-skeleton-face" style={{ width }} /></span>
+          </Fragment>)}
+      </div>
     </div>;
   }
   const prefs = provider === "codex" ? codexAccountPreferences(app, accountId) : DEFAULT_CODEX_ACCOUNT_PREFERENCES;
   const reported = (quota.error ? [] : quota.windows ?? [])
     .filter((w) => provider !== "antigravity" || Number.isFinite(w.percent) && w.percent >= 0)
     .map((w) => canonicalAccountWindow(w.window) ?? w.window);
-  const plan = provider === "codex" && "plan" in account ? account.plan?.trim().toLowerCase() : null;
-  const defaultWindows = plan === "plus" ? ["5-hour"] : plan === "pro" ? ["weekly"] : ["5-hour", "weekly"];
-  const defaults = workspace.usage.defaultMenuBarLimits
-    ? defaultWindows.filter((kind) => reported.includes(kind))
-    : [];
-  const selected = workspace.usage.accountWindows?.[accountId]
-    ?? (prefs.menuBarWindows.length ? prefs.menuBarWindows : defaults);
-  const windows = provider === "codex" ? accountWindows(quota, { ...prefs, menuBarWindows: selected })
-    : [...new Set(provider === "antigravity" && !quota.error ? reported : [...selected, ...reported])];
+  const saved = providerSelectedWindows(provider, account, workspace, app, quota) ?? [];
+  const windows = provider === "codex" ? accountWindows(quota, { ...prefs, menuBarWindows: saved })
+    : [...new Set(provider === "antigravity" && !quota.error ? reported : [...saved, ...reported])];
+  const selected = enabledProviders.includes(provider) ? saved : [];
   // Keep targets independent of the saved selection order, including during quota outages.
   windows.sort((a, b) => {
     const duration = (label: string) => {
@@ -104,7 +126,15 @@ function ProviderLimits({ group, account, workspace, app, busy, onSave }: Pick<M
     <fieldset className="menubar-limits" aria-label={`${group.label} visible limits`}><legend className="sr-only">Visible limits</legend>
       <UsageLimitChoices provider={provider} windows={windows} selected={selected} disabled={busy}
         accessibleName={`${group.label} menu bar limits`} optionName={label => `Show ${account.name} ${label} limit`}
-        onCheckedChange={(kind, enabled) => void onSave({ accountWindows: { ...workspace.usage.accountWindows, [account.id]: enabled ? [...selected, kind] : selected.filter(w => w !== kind) } })} />
+        onCheckedChange={(kind, enabled) => {
+          if (busy) return;
+          const windows = enabled ? [...new Set([...selected, kind])] : selected.filter(w => w !== kind);
+          void onSave({
+            accountWindows: { ...workspace.usage.accountWindows, [account.id]: windows },
+            menuBarProviders: (["codex", "claude", "antigravity"] as const).filter(id => id === provider ? windows.length > 0 : enabledProviders.includes(id)),
+            displayMode: "active",
+          });
+        }} />
       <ErrorToast message={quota.error} />
       {!windows.length ? <p className="setting-note" role="status">No limits reported for this account.</p> : null}
     </fieldset>
@@ -126,29 +156,26 @@ export function WorkspaceMenuBar({ workspace, app, accounts, claudeAccounts, goo
   const prefs = exampleGroup?.id === "codex" && account ? codexAccountPreferences(app, account.id) : DEFAULT_CODEX_ACCOUNT_PREFERENCES;
   const showInitials = workspace.usage.showAccountName ?? prefs.showProfileLabel;
   const style = workspace.usage.menuBarStyle ?? "percentages";
-  if (!groups.length) return <section className="settings-section"><h3 className="settings-subtitle">Menu bar</h3><p className="setting-note">Add an account to this workspace first.</p></section>;
-  return <section className="settings-section workspace-menu-bar" aria-label="Menu bar limits">
+  if (!groups.length) return <p className="setting-note">Add an account to this workspace first.</p>;
+  return <div className="workspace-menu-bar settings-flow" role="group" aria-label="Menu bar limits">
     <MenuBarAppearance style={style} provider={(exampleGroup ?? enabled[0] ?? groups[0]).id}
       initials={account ? accountInitials(account.name) : "AC"} showInitials={showInitials}
       showAppLogo={workspace.usage.showAppLogo ?? true} showLogos={workspace.usage.showProviderLogos ?? true} remaining={workspace.usage.showRemaining}
       busy={busy} onSave={onSave} />
-    <div className="display-provider-section">
-    <h3 className="settings-subtitle">Providers & limits</h3>
-    <div className="settings-group menubar-providers">
+    <hr className="settings-divider" />
+    <div className="menubar-provider-list settings-flow-heading">
+    <h3 className="settings-subtitle settings-section-title">Providers & limits</h3>
+    <div className="menubar-providers" role="group" aria-label="Provider limits">
       {groups.map((group) => {
         const activeId = activeProviderAccountId(group.id, workspace, group.items);
         const active = group.items.find((p) => p.id === activeId);
-        const checked = selected.includes(group.id);
-        return <div className="menubar-provider" key={group.id}>
-        <UsageProviderChoice provider={group.id} label={group.label} checked={checked} disabled={busy}
-          accessibleName={`Show ${group.label} in menu bar`}
-          accountLabel={enabled.length > 1 ? `${group.label} active account` : "Menu bar active account"}
-          account={active ? <><span className="sr-only">Active account</span><bdi>{active.name}</bdi></> : `No active ${group.label} account.`}
-          onCheckedChange={value => void onSave({ menuBarProviders: (["codex", "claude", "antigravity"] as const).filter(id => id === group.id ? value : selected.includes(id)), displayMode: "active" })} />
-        <UsageLimitsReveal open={checked && !!active}>{checked && active ? <ProviderLimits key={JSON.stringify([workspace.id, active.id])} group={group} account={active} workspace={workspace} app={app} busy={busy} onSave={onSave} /> : null}</UsageLimitsReveal>
-      </div>; })}
+        return <SettingsCard key={group.id} label={`${group.label} limits`}
+          icon={<span className="menubar-provider-mark" aria-hidden="true" style={{ maskImage: `url(${PROVIDER_MARKS[group.id]})` }} />}>
+          {active ? <ProviderLimits key={JSON.stringify([workspace.id, active.id])} group={group} account={active} workspace={workspace} app={app} busy={busy} enabledProviders={selected} onSave={onSave} />
+            : <p className="setting-note">No active {group.label} account.</p>}
+        </SettingsCard>;
+      })}
     </div>
     </div>
-    {!enabled.length ? <p className="setting-note">Select a provider to show usage in the menu bar.</p> : null}
-  </section>;
+  </div>;
 }

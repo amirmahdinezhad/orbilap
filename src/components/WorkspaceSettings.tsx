@@ -8,7 +8,6 @@ import { Switch } from "./ui/switch";
 import { Checkbox } from "./ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { TabsContent } from "./ui/tabs";
-import { activeProviderAccountId } from "../accountActivity";
 import { WorkspaceMenuBar } from "./WorkspaceMenuBar";
 
 const EMPTY_CLAUDE_ACCOUNTS: ClaudeProfile[] = [];
@@ -35,11 +34,10 @@ interface Props {
   onChanged: (state: AppState) => void;
   onBusyChange: (busy: boolean) => void;
   claudeAccounts?: ClaudeProfile[];
-  floatingSettings?: (providers: ("codex" | "claude" | "antigravity")[], activeAccounts: Partial<Record<"codex" | "claude" | "antigravity",string>>, activeAccountNames: Partial<Record<"codex" | "claude" | "antigravity",string>>) => ReactNode;
 }
 
 /** Workspace usage and menu-bar panels within the shared Settings dialog. */
-export function WorkspaceSettings({ open, workspace, state, profiles, claudeAccounts = EMPTY_CLAUDE_ACCOUNTS, onBusyChange, onChanged, floatingSettings }: Props) {
+export function WorkspaceSettings({ open, workspace, state, profiles, claudeAccounts = EMPTY_CLAUDE_ACCOUNTS, onBusyChange, onChanged }: Props) {
   const [googleAccounts, setGoogleAccounts] = useState<SetupAccount[]>([]);
   useEffect(() => { if (!open) return; let current = true; void antigravityAccounts().then((a) => { if (current) setGoogleAccounts(a); }).catch(() => {}); return () => { current = false; }; }, [open, workspace.id]);
   const descriptionPrefix = useId();
@@ -64,7 +62,7 @@ export function WorkspaceSettings({ open, workspace, state, profiles, claudeAcco
       {error ? <ErrorToast message={error} /> : null}
       <TabsContent value="usage" className="workspace-usage">
         <section className="settings-section" aria-labelledby={`${descriptionPrefix}-display`}>
-          <h3 className="settings-subtitle" id={`${descriptionPrefix}-display`}>Usage display</h3>
+          <h3 className="settings-subtitle settings-section-title" id={`${descriptionPrefix}-display`}>Usage display</h3>
           <RadioGroup className="usage-display-cards" aria-label="Usage display" value={workspace.usage.showRemaining ? "remaining" : "used"} disabled={busy} onValueChange={(value) => void saveUsage({ showRemaining: value === "remaining" })}>
             {([['remaining', 'Remaining', '72'], ['used', 'Used', '28']] as const).map(([value, label, percent]) => <RadioGroupItem className="menubar-style usage-display-card" key={value} value={value} aria-label={label}>
               <span className="usage-display-value" aria-hidden="true">{percent}<span>%</span></span>
@@ -73,25 +71,20 @@ export function WorkspaceSettings({ open, workspace, state, profiles, claudeAcco
             </RadioGroupItem>)}
           </RadioGroup>
         </section>
-        <section className="settings-section" aria-labelledby={`${descriptionPrefix}-resets`}>
-          <h3 className="settings-subtitle" id={`${descriptionPrefix}-resets`}>Codex resets</h3>
-          <div className="settings-group usage-resets-group">
-            {toggle("Show reset updates", workspace.usage.showCodexResets ?? true, (showCodexResets) => ({ showCodexResets }), "Announcements and predictions. Estimates aren’t guaranteed.")}
-          </div>
-        </section>
+        <hr className="settings-divider usage-section-divider" />
         <section className="settings-section" aria-label="Automatic switching">
           <div className="settings-group">
             {toggle("Auto-switch accounts", workspace.usage.autoSwitchEnabled, (autoSwitchEnabled) => ({ autoSwitchEnabled }), "Switch when the active Codex account nears its usage limit.")}
             {workspace.usage.autoSwitchEnabled ? <>
               <SwitchThreshold label="Switch at remaining percent" value={workspace.usage.autoSwitchRemaining ?? 2} disabled={busy} onSave={autoSwitchRemaining => void saveUsage({ autoSwitchRemaining })} />
               <div className="usage-cycle" role="group" aria-labelledby={`${descriptionPrefix}-accounts`}>
-                <span className="settings-subtitle" id={`${descriptionPrefix}-accounts`}>Accounts in rotation</span>
+                <span className="settings-subtitle settings-section-title" id={`${descriptionPrefix}-accounts`}>Accounts in rotation</span>
                 {accounts.map((p) => { const prefs = codexAccountPreferences(state.app, p.id); const id = `${descriptionPrefix}-cycle-${p.id}`; return <label className="checkbox-row usage-account" key={p.id}><Checkbox persistIndicator id={id} aria-label={`Include ${p.name} in switch cycle`} checked={prefs.autoSwitch} disabled={busy || !p.connected && !prefs.autoSwitch} onCheckedChange={(checked) => void run(async () => onChanged(await setCodexAccountPreferences(p.id, { ...prefs, autoSwitch: checked === true })))} /><span className="checkbox-label">{p.name}</span>{!p.connected ? <small>Disconnected</small> : null}</label>; })}
-                {accounts.length < 2 ? <p className="setting-note">Add at least two Codex accounts to use auto-switch.</p> : null}
+                {accounts.length < 2 ? <p className="setting-note">Add two Codex accounts to auto-switch.</p> : null}
               </div>
             </> : null}
           </div>
-          {workspace.usage.autoSwitchEnabled ? <p className="setting-note">Switches start immediately. Orbilap asks before closing Codex if a thread is running.</p> : null}
+          {workspace.usage.autoSwitchEnabled ? <p className="setting-note">Asks before closing a running Codex thread.</p> : null}
         </section>
         {(workspace.antigravityAccountIds?.length || workspace.usage.antigravityAutoSwitch) ? (
           <section className="settings-section" aria-label="Antigravity automatic switching">
@@ -100,7 +93,7 @@ export function WorkspaceSettings({ open, workspace, state, profiles, claudeAcco
               {workspace.usage.antigravityAutoSwitch ? <>
                 <SwitchThreshold label="Switch Antigravity at remaining percent" value={workspace.usage.antigravitySwitchRemaining ?? 2} disabled={busy} onSave={antigravitySwitchRemaining => void saveUsage({ antigravitySwitchRemaining })} />
                 <div className="usage-cycle" role="group" aria-labelledby={`${descriptionPrefix}-antigravity-accounts`}>
-                  <span className="settings-subtitle" id={`${descriptionPrefix}-antigravity-accounts`}>Accounts in rotation</span>
+                  <span className="settings-subtitle settings-section-title" id={`${descriptionPrefix}-antigravity-accounts`}>Accounts in rotation</span>
                   {antigravityMembers.map(account => (
                     <label className="checkbox-row usage-account" key={account.id}>
                       <Checkbox persistIndicator aria-label={`Include ${account.name} in Antigravity rotation`} checked={antigravityRotation.includes(account.id)} disabled={busy} onCheckedChange={(checked) => void saveUsage({
@@ -113,32 +106,20 @@ export function WorkspaceSettings({ open, workspace, state, profiles, claudeAcco
                 </div>
               </> : null}
             </div>
-            {workspace.usage.antigravityAutoSwitch ? <p className="setting-note">After switching, reopen any running Antigravity or AGY session to use the new account.</p> : null}
+            {workspace.usage.antigravityAutoSwitch ? <p className="setting-note">Reopen Antigravity or AGY after switching.</p> : null}
           </section>
         ) : null}
       </TabsContent>
       <TabsContent value="menu-bar" className="menubar-settings">
-        <section className="display-settings-panel" aria-labelledby={`${descriptionPrefix}-menu-bar-location`}>
-        <h3 className="display-section-title" id={`${descriptionPrefix}-menu-bar-location`}>Menu bar</h3>
-        <section className="settings-section"><div className="settings-group">
+        <div className="settings-flow" role="group" aria-label="Menu bar">
           {toggle("Menu bar usage", workspace.usage.menuBarEnabled, (menuBarEnabled) => ({ menuBarEnabled }))}
-        </div></section>
-        {workspace.usage.menuBarEnabled ? <WorkspaceMenuBar workspace={workspace} app={state.app} accounts={accounts} claudeAccounts={claudeAccounts} googleAccounts={googleAccounts} busy={busy} onSave={saveUsage} /> : null}
-        {workspace.usage.menuBarEnabled ? <section className="settings-section menubar-colors" aria-label="Limit colors">
-          <div className="settings-group">
+          {workspace.usage.menuBarEnabled ? <>
+            <hr className="settings-divider" />
+            <WorkspaceMenuBar workspace={workspace} app={state.app} accounts={accounts} claudeAccounts={claudeAccounts} googleAccounts={googleAccounts} busy={busy} onSave={saveUsage} />
+            <hr className="settings-divider" />
             {toggle("Limit colors", workspace.usage.warningColors ?? false, (warningColors) => ({ warningColors }), "Turn red below 15% remaining.")}
-          </div>
-        </section> : <p className="setting-note">Turn on menu bar usage to choose its source and appearance.</p>}
-        </section>
-        {floatingSettings ? <section className="display-settings-panel" aria-labelledby={`${descriptionPrefix}-floating-location`}>
-        <h3 className="display-section-title" id={`${descriptionPrefix}-floating-location`}>Floating</h3>
-        {floatingSettings?.(([{id:"codex",items:profiles?.profiles ?? []},{id:"claude",items:claudeAccounts},{id:"antigravity",items:googleAccounts}] as const)
-          .filter(group=>activeProviderAccountId(group.id,workspace,group.items)).map(group=>group.id),
-          Object.fromEntries(([{id:"codex",items:profiles?.profiles ?? []},{id:"claude",items:claudeAccounts},{id:"antigravity",items:googleAccounts}] as const)
-            .flatMap(group=>{const id=activeProviderAccountId(group.id,workspace,group.items);return id?[[group.id,id]]:[]})),
-          Object.fromEntries(([{id:"codex",items:profiles?.profiles ?? []},{id:"claude",items:claudeAccounts},{id:"antigravity",items:googleAccounts}] as const)
-            .flatMap(group=>{const id=activeProviderAccountId(group.id,workspace,group.items);const account=group.items.find(item=>item.id===id);return account?[[group.id,account.name]]:[]})))}
-        </section> : null}
+          </> : null}
+        </div>
       </TabsContent>
   </>;
 }

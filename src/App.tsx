@@ -1,3 +1,4 @@
+import { useResetInventory } from "./useResetInventory";
 import { canDismissPanel } from "./panelShortcut";
 import { RefreshIcon } from "./icons";
 import { ErrorToast } from "./components/Toast";
@@ -22,7 +23,7 @@ import {
   deleteWorkspace,
   updateWorkspace,
   includeWorkspaceProvider,
-  type ProviderCliStatus,
+  type ProviderCliStatus, type BankedResetInventory,
 } from "./api";
 import { loadDisplayPrefs, applyDisplayPrefs, type DisplayPrefs } from "./displayPrefs";
 import { DisplayPrefsContext } from "./displayPrefsContext";
@@ -70,7 +71,7 @@ export default function App() {
   const [claudeManagedId, setClaudeManagedId] = useState<string | undefined>();
   const [claudeAccounts, setClaudeAccounts] = useState<ClaudeProfile[]>([]);
   const [claudeSettingsId, setClaudeSettingsId] = useState<string | null>(null);
-  const [accountSettings, setAccountSettings] = useState<{ id: string; hasBankedResets: boolean } | null>(null);
+  const [accountSettings, setAccountSettings] = useState<{ id: string; hasBankedResets: boolean; resetsOnly?: boolean; inventory?: BankedResetInventory } | null>(null);
   const [reconnectId, setReconnectId] = useState<string | null>(null);
   const reconnectResult = useRef<{ workspaceId: string | undefined; accountId: string; name: string; removed: boolean; returnFocus: HTMLElement | null } | null>(null);
   const [revealedAccount, setRevealedAccount] = useState<{ workspaceId: string | undefined; accountId: string } | null>(null);
@@ -108,11 +109,13 @@ export default function App() {
   ]);
   const workspaceProfiles = useMemo(() => (workspace?.accountIds ?? []).flatMap((id) => profiles?.profiles.find((p) => p.id === id && !isSubscriptionExpired(p.subscription, now)) ?? []), [workspace, profiles, now]);
   const quotas = useWorkspaceQuotas(workspaceProfiles, workspace?.id, usageRefreshKey);
+  const loadResetInventory = useResetInventory(JSON.stringify([workspace?.id, usageRefreshKey, workspaceProfiles.map(p => [p.id, p.connected])]), quotas);
+  const resetOpenRequest = useRef(0);
   const claudeSettingsAccount = claudeAccounts.find((p) => p.id === claudeSettingsId && !isSubscriptionExpired(p.subscription, now) && (workspace?.claudeAccountIds == null || workspace.claudeAccountIds.includes(p.id)));
   const reconnectAccount = workspaceProfiles.find((p) => p.id === reconnectId);
   const settingsProfile = workspaceProfiles.find((p) => p.id === accountSettings?.id);
   const settingsAccount = settingsProfile && accountSettings
-    ? { profile: settingsProfile, hasBankedResets: accountSettings.hasBankedResets }
+    ? { profile: settingsProfile, hasBankedResets: accountSettings.hasBankedResets, resetsOnly: accountSettings.resetsOnly, inventory: accountSettings.inventory }
     : null;
 
   const notify = useCallback((message: string, kind: ToastKind = "") => {
@@ -278,16 +281,6 @@ export default function App() {
         .catch(() => { /* Browser previews have no native event bridge. */ });
     };
     track(listen<string>("codex-profile-switched", (event) => { if (typeof event.payload === "string") completedSwitch(event.payload); else void load(); }));
-    track(listen("floating-usage-hidden", () => { void load(); }));
-    track(listen<{ accountId: string | null; workspaceId: string | null }>("floating-usage-open", event => {
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
-      if (event.payload.workspaceId !== latestWorkspace.current?.id) return;
-      const id = event.payload.accountId;
-      if (id) requestAnimationFrame(() => {
-        const card = Array.from(document.querySelectorAll<HTMLElement>('[data-account-id]')).find(card => card.dataset.accountId === id);
-        card?.scrollIntoView({ block: "nearest", behavior: "instant" });
-      });
-    }));
     track(listen("expired-accounts-removed", () => { void load(); }));
     track(listen("antigravity-account-switched", () => { void load(); setUsageRefreshKey(key => key + 1); }));
     return () => { disposed = true; stops.forEach((stop) => stop()); };
@@ -406,7 +399,13 @@ export default function App() {
             workspace={workspace} profiles={profiles} app={state.app} quotas={quotas} busy={restart.busy || workspaceBusy} checkingId={checkingAccountId}
             switchingId={restart.busy ? restart.status?.profileId : undefined}
             revealAccountId={revealedAccount?.workspaceId === workspace.id ? revealedAccount.accountId : null} onRevealComplete={() => setRevealedAccount(null)}
-            onManage={(id, hasBankedResets = false) => setAccountSettings({ id, hasBankedResets })} onReconnect={setReconnectId}
+            onManage={(id, hasBankedResets = false, resetsOnly = false) => {
+              const request = ++resetOpenRequest.current;
+              if (!hasBankedResets) { setAccountSettings({ id, hasBankedResets, resetsOnly }); return; }
+              void loadResetInventory(id).then(inventory => {
+                if (inventory && request === resetOpenRequest.current) setAccountSettings({ id, hasBankedResets, resetsOnly, inventory });
+              }).catch(error => notify(prettyError(error), "err"));
+            }} onReconnect={setReconnectId}
             onActivate={(id) => void activate(id)} />}
           {workspace.antigravityAccountIds?.length ? (
             <Suspense fallback={<LoadingSkeleton provider="antigravity" count={workspace.antigravityAccountIds.length} initial={false} />}>
@@ -449,10 +448,10 @@ export default function App() {
         initialCreate={claudeCreate} initialProfileId={claudeManagedId} onProfilesChanged={(fresh) => { setClaudeAccounts(fresh); if (claudeCreate && fresh.length) void includeProvider("claude").catch((e) => notify(prettyError(e), "err")); }}
         onCodex={() => {setClaudeProfilesOpen(false);setImportOpen(true);}} appState={state} onAppChanged={changeState} notify={notify} /> : null}</Suspense>
       <Suspense fallback={null}>{workspace ? <ModalTarget target={claudeSettingsAccount}>{(account, presence) => <AccountSettings {...presence} key={`${workspace.id}:claude:${account.id}`} workspace={workspace} provider="claude" profile={account} onClose={() => setClaudeSettingsId(null)} onChanged={changeState} onRename={async (name) => setClaudeAccounts(await editClaudeProfile(account.id, name))} />}</ModalTarget> : null}</Suspense>
-      <Suspense fallback={null}>{workspace ? <ModalTarget target={settingsAccount}>{({ profile, hasBankedResets }, presence) => <AccountSettings
-        {...presence} key={`${workspace.id}:${profile.id}`} workspace={workspace} provider="codex" profile={profile}
+      <Suspense fallback={null}>{workspace ? <ModalTarget target={settingsAccount}>{({ profile, hasBankedResets, resetsOnly, inventory }, presence) => <AccountSettings
+        {...presence} key={`${workspace.id}:${profile.id}`} workspace={workspace} provider="codex" profile={profile} resetsOnly={resetsOnly}
         onClose={() => setAccountSettings(null)} onChanged={changeState} onRename={async (name) => applyProfiles(await renameCodexProfile(profile.id, name))}
-        bankedReset={hasBankedResets ? { refreshKey: usageRefreshKey, onUsed: () => setUsageRefreshKey(key => key + 1) } : undefined}
+        bankedReset={hasBankedResets ? { initialData: inventory, refreshKey: usageRefreshKey, onUsed: () => setUsageRefreshKey(key => key + 1) } : undefined}
       />}</ModalTarget> : null}</Suspense>
       <Suspense fallback={null}><ModalTarget target={reconnectAccount}>{(account, presence) => <ReconnectAccount {...presence} key={`${workspace?.id}:${account.id}`} profile={account} onClose={() => setReconnectId(null)}
         onCompleted={({ profiles, removed }) => {

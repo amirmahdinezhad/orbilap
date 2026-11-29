@@ -10,7 +10,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const repository = "amirmahdinezhad/orbilap";
 export const macTargets = [
   { triple: "aarch64-apple-darwin", platform: "darwin-aarch64", architecture: "arm64", suffix: "aarch64" },
-  { triple: "x86_64-apple-darwin", platform: "darwin-x86_64", architecture: "x86_64", suffix: "x64" },
 ];
 const read = (file) => readFileSync(path.join(root, file), "utf8");
 const json = (file) => JSON.parse(read(file));
@@ -51,7 +50,7 @@ export function validateManifest(manifest, version, notes, product = "Orbilap") 
   assert.equal(manifest.version.replace(/^v/, ""), version, "Feed version differs.");
   assert.equal(manifest.notes.trim(), notes.trim(), "Feed notes differ from the reviewed notes.");
   assert.ok(Number.isFinite(Date.parse(manifest.pub_date)), "Feed needs an RFC3339 date.");
-  assert.deepEqual(Object.keys(manifest.platforms).sort(), macTargets.map(target => target.platform).sort(), "Feed must contain both supported macOS architectures only.");
+  assert.deepEqual(Object.keys(manifest.platforms).sort(), macTargets.map(target => target.platform).sort(), "Feed must contain Apple Silicon only.");
   for (const { platform, suffix } of macTargets) {
     const asset = manifest.platforms[platform];
     assert.ok(asset, `Missing ${platform}.`);
@@ -117,7 +116,7 @@ function verifyDirectory(directory) {
   const expectedFiles = ["latest.json", "SHA256SUMS", ...macTargets.flatMap(({ suffix }) => [
     `${product}_${version}_${suffix}.dmg`, `${product}_${suffix}.app.tar.gz`, `${product}_${suffix}.app.tar.gz.sig`,
   ])].sort();
-  assert.deepEqual(readdirSync(directory).sort(), expectedFiles, "Release assets must contain exactly the two architecture builds, feed and checksums.");
+  assert.deepEqual(readdirSync(directory).sort(), expectedFiles, "Release assets must contain exactly the Apple Silicon build, feed and checksums.");
   assert.equal(readFileSync(path.join(directory, "SHA256SUMS"), "utf8"), checksums(directory), "Asset checksums differ.");
   const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex");
   const verifyApp = (app, architecture) => {
@@ -153,18 +152,18 @@ function verifyDirectory(directory) {
       rmSync(temporary, { recursive: true, force: true });
     }
   }
-  console.log(`${product} ${version} verified: notes, separate Apple Silicon/Intel apps, DMGs, checksums and updater signatures.`);
+  console.log(`${product} ${version} verified: notes, Apple Silicon app, DMG, checksums and updater signatures.`);
 }
 
 async function main() {
-  const [command, directory, intelDirectory] = process.argv.slice(2);
+  const [command, directory, extraDirectory] = process.argv.slice(2);
   const { version, notes, config } = releaseConfig();
   if (command === "check") {
     if (process.env.GITHUB_REF_TYPE === "tag") assert.equal(process.env.GITHUB_REF_NAME, `v${version}`, "Tag differs from app version.");
     console.log(`${config.productName} ${version} is ready for release review.`);
   } else if (command === "assemble") {
-    assert.ok(directory && intelDirectory, "Supply Apple Silicon and Intel Tauri bundle directories, in that order.");
-    assemble([path.resolve(directory), path.resolve(intelDirectory)], path.join(root, "release-artifacts"));
+    assert.ok(directory && !extraDirectory, "Supply only the Apple Silicon Tauri bundle directory.");
+    assemble([path.resolve(directory)], path.join(root, "release-artifacts"));
   } else if (command === "verify") {
     verifyDirectory(path.resolve(directory ?? "release-artifacts"));
   } else if (command === "publish") {
@@ -177,24 +176,28 @@ async function main() {
     assert.ok(release.isDraft, "Only a verified draft can be published.");
     assert.equal(release.body.trim(), notes, "GitHub release notes differ.");
     const downloaded = mkdtempSync(path.join(tmpdir(), "orbilap-release-"));
-    run("gh", ["release", "download", `v${version}`, "--repo", repository, "--dir", downloaded]);
-    verifyDirectory(downloaded);
-    run("gh", ["release", "edit", `v${version}`, "--repo", repository, "--draft=false", "--latest"]);
-    const feed = await fetch(config.plugins.updater.endpoints[0], { signal: AbortSignal.timeout(30_000) });
-    assert.ok(feed.ok, `Public feed returned ${feed.status}.`);
-    const manifest = await feed.json();
-    validateManifest(manifest, version, notes);
-    for (const { platform, suffix } of macTargets) {
-      for (const name of [path.basename(new URL(manifest.platforms[platform].url).pathname), `${config.productName}_${version}_${suffix}.dmg`]) {
-        const url = `https://github.com/${repository}/releases/download/v${version}/${name}`;
-        const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-        assert.ok(response.ok, `Public ${name} download returned ${response.status}.`);
-        assert.equal(createHash("sha256").update(Buffer.from(await response.arrayBuffer())).digest("hex"), createHash("sha256").update(readFileSync(path.join(downloaded, name))).digest("hex"), "Public asset differs from verified draft.");
+    try {
+      run("gh", ["release", "download", `v${version}`, "--repo", repository, "--dir", downloaded]);
+      verifyDirectory(downloaded);
+      run("gh", ["release", "edit", `v${version}`, "--repo", repository, "--draft=false", "--latest"]);
+      const feed = await fetch(config.plugins.updater.endpoints[0], { signal: AbortSignal.timeout(30_000) });
+      assert.ok(feed.ok, `Public feed returned ${feed.status}.`);
+      const manifest = await feed.json();
+      validateManifest(manifest, version, notes);
+      for (const { platform, suffix } of macTargets) {
+        for (const name of [path.basename(new URL(manifest.platforms[platform].url).pathname), `${config.productName}_${version}_${suffix}.dmg`]) {
+          const url = `https://github.com/${repository}/releases/download/v${version}/${name}`;
+          const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+          assert.ok(response.ok, `Public ${name} download returned ${response.status}.`);
+          assert.equal(createHash("sha256").update(Buffer.from(await response.arrayBuffer())).digest("hex"), createHash("sha256").update(readFileSync(path.join(downloaded, name))).digest("hex"), "Public asset differs from verified draft.");
+        }
       }
+      console.log(`Published and verified: https://github.com/${repository}/releases/tag/v${version}`);
+    } finally {
+      rmSync(downloaded, { recursive: true, force: true });
     }
-    console.log(`Published and verified: https://github.com/${repository}/releases/tag/v${version}`);
   } else {
-    throw new Error("usage: release.mjs check | assemble <apple-silicon-bundle-dir> <intel-bundle-dir> | verify [asset-dir] | publish --approved");
+    throw new Error("usage: release.mjs check | assemble <apple-silicon-bundle-dir> | verify [asset-dir] | publish --approved");
   }
 }
 

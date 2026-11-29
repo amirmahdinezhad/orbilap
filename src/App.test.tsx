@@ -590,8 +590,9 @@ describe("limit countdown and quick switching", () => {
     api.getState.mockImplementation(() => new Promise(() => {}));
     await act(async () => switched({ payload: work.id }));
     await user.click(screen.getByRole("button", { name: "Settings" }));
-    await user.click(await screen.findByRole("tab", { name: "Display" }));
-    expect(screen.getByLabelText("Menu bar active account")).toHaveTextContent(work.name);
+    await user.click(await screen.findByRole("tab", { name: "Menubar" }));
+    expect((await screen.findAllByRole("button", { name: new RegExp(`^Show ${work.name} .+ limit$`) })).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText("Menu bar active account")).not.toBeInTheDocument();
   });
 
   const fixed = Date.parse("2026-10-17T10:00:00Z");
@@ -731,10 +732,11 @@ describe("settings and refresh", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("tab", { name: "General" });
-    for (const name of ["General", "Usage", "Display"]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+    for (const name of ["General", "Usage", "Menubar"]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Usage" }));
-    await user.click(screen.getByRole("switch", { name: "Show reset updates" }));
-    expect(api.updateWorkspace).toHaveBeenCalledWith(expect.objectContaining({ id: "studio", usage: expect.objectContaining({ showCodexResets: false }) }));
+    expect(screen.queryByRole("switch", { name: "Show reset updates" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "Auto-switch accounts" }));
+    expect(api.updateWorkspace).toHaveBeenCalledWith(expect.objectContaining({ id: "studio", usage: expect.objectContaining({ autoSwitchEnabled: true }) }));
     expect(api.setAppSettings).not.toHaveBeenCalled();
   });
 
@@ -743,7 +745,7 @@ describe("settings and refresh", () => {
     api.updateWorkspace.mockImplementation(async workspace => savedState([workspace]));
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Settings" }));
-    expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["General", "Usage", "Display", "Updates"]);
+    expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["General", "Usage", "Menubar", "Updates"]);
     expect(screen.queryByLabelText("Workspace name")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("combobox", { name: "Workspace" }));
@@ -1019,14 +1021,14 @@ describe("settings and refresh", () => {
     await user.click(await screen.findByRole("button", { name: "Settings" }));
     for (const name of ["General", "Updates"]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Alerts" })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Display" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Menubar" })).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Color theme" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Settings" }));
-    await user.click(screen.getByRole("tab", { name: "Display" }));
+    await user.click(screen.getByRole("tab", { name: "Menubar" }));
     expect(screen.getByRole("switch", { name: "Menu bar usage" })).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Floating" })).not.toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Show floating usage" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Show floating usage" })).not.toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Show Claude in floating" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Mini" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Full card" })).not.toBeInTheDocument();
@@ -1078,7 +1080,7 @@ describe("settings and refresh", () => {
     expect(within(emptyDialog).queryByRole("region", { name: "Banked resets" })).not.toBeInTheDocument();
     await user.keyboard("[Escape]");
     await waitFor(() => expect(noCredit).toHaveFocus());
-    expect(api.codexBankedResets).not.toHaveBeenCalled();
+    expect(api.codexBankedResets).toHaveBeenCalledExactlyOnceWith(personal.id);
     await user.click(card.getByRole("button", { name: "More options for Personal account" }));
     const dialog = await screen.findByRole("dialog", { name: "Account settings" });
     const settings = within(dialog);
@@ -1090,6 +1092,21 @@ describe("settings and refresh", () => {
     expect(reset.compareDocumentPosition(remove)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(api.codexBankedResets).toHaveBeenCalledWith(personal.id);
     expect(api.consumeCodexReset).not.toHaveBeenCalled();
+    await user.click(settings.getByRole("button", { name: "Close" }));
+    const balance = card.getByRole("button", { name: "1 banked reset available" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(balance.querySelector("svg")!);
+    const resets = within(await screen.findByRole("dialog", { name: "Banked resets" }));
+    expect(resets.queryByLabelText("Loading resets")).not.toBeInTheDocument();
+    expect(await resets.findByLabelText("1 available")).toHaveTextContent("1");
+    expect(resets.queryByRole("textbox", { name: "Account name" })).not.toBeInTheDocument();
+    expect(resets.queryByRole("button", { name: "Remove account" })).not.toBeInTheDocument();
+    expect(api.consumeCodexReset).not.toHaveBeenCalled();
+    await user.click(resets.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(balance).toHaveFocus());
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog", { name: "Banked resets" })).toBeVisible();
+    expect(api.codexBankedResets).toHaveBeenCalledExactlyOnceWith(personal.id);
   });
 
   it("recovers a rejected saved session through the same account and refetches usage after replacement", async () => {

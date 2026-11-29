@@ -21,6 +21,7 @@ function UsageLoading() {
 
 export interface BankedResetSectionProps {
   accountId: string;
+  initialData?: BankedResetInventory;
   refreshKey: number;
   disabled?: boolean;
   onBusyChange: (busy: boolean) => void;
@@ -29,17 +30,18 @@ export interface BankedResetSectionProps {
 }
 
 /** Consume an account-scoped reset after inline confirmation. */
-export function BankedResetSection({ accountId, refreshKey, disabled, onBusyChange, onUsed, onApplied }: BankedResetSectionProps) {
+export function BankedResetSection({ accountId, refreshKey, disabled, onBusyChange, onUsed, onApplied, initialData }: BankedResetSectionProps) {
   const headingId = useId();
   const unavailableId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const [data, setData] = useState<BankedResetInventory | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [data, setData] = useState<BankedResetInventory | null>(initialData ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialData?.credits[0]?.id ?? null);
   const [confirmation, setConfirmation] = useState<{ creditId: string; pointer: boolean } | null>(null);
   const review = useRef<BankedResetReview | null>(null);
   const [applied, setApplied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialData);
+  const initialRefresh = useRef(initialData ? refreshKey : null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -61,7 +63,10 @@ export function BankedResetSection({ accountId, refreshKey, disabled, onBusyChan
   }, [accountId]);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
-  useEffect(() => { if (!actionRunning.current && !review.current) void reload(); }, [reload, refreshKey]);
+  useEffect(() => {
+    if (initialData && initialRefresh.current === refreshKey) return;
+    if (!actionRunning.current && !review.current) void reload();
+  }, [reload, refreshKey, initialData]);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
 
   const apply = async (credit: BankedResetCredit, pointer: boolean) => {

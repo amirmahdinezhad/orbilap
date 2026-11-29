@@ -91,7 +91,7 @@ fn app_settings_keys_are_camel_case_for_the_ui() {
 
     let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    let mut expected = ["floatingUsage", "refreshIntervalSecs", "usageShowRemaining", "menuBarEnabled", "menuBarProvider", "menuBarWindow", "providerAccents", "usageAppearance", "multiProfile", "panelShortcut", "autoSwitchEnabled", "codexAccounts", "codexDisplayMode", "codexReset", "workspaceVersion", "activeWorkspaceId", "workspaces"];
+    let mut expected = ["refreshIntervalSecs", "usageShowRemaining", "menuBarEnabled", "menuBarProvider", "menuBarWindow", "providerAccents", "usageAppearance", "multiProfile", "panelShortcut", "autoSwitchEnabled", "codexAccounts", "codexDisplayMode", "codexReset", "workspaceVersion", "activeWorkspaceId", "workspaces"];
     expected.sort_unstable();
     assert_eq!(keys, expected, "AppSettings field names are the IPC contract");
 }

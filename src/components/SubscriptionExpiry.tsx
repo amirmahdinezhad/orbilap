@@ -15,9 +15,12 @@ export function SubscriptionExpiry({ subscription, showService = false }: { subs
     const billing = subscription.billing;
     const due = Date.parse(billing.paymentDueAt ?? "");
     const grace = deadline ? Date.parse(deadline) : NaN;
+    const inGracePeriod = subscription.id === "chatgpt" && subscription.plan?.trim().toLowerCase() === "plus"
+      && subscription.status !== "expired" && grace > now;
     const checked = Date.parse(billing.checkedAt);
     const label = [
       `${subject} payment required${Number.isFinite(due) ? ` since ${fullDate(due)}` : ""}.`,
+      inGracePeriod ? "Grace period." : "",
       Number.isFinite(grace)
         ? grace > now ? `Access may continue until ${fullDate(grace)}.` : `The reported payment grace period ended on ${fullDate(grace)}. Check your subscription.`
         : "The provider has not reported when access will end.",
@@ -27,6 +30,7 @@ export function SubscriptionExpiry({ subscription, showService = false }: { subs
       ? <time className="account-subscription-expiry requires-payment" dateTime={deadline} aria-label={label}>
         {deadlineDisplay === "remaining" ? deadlineRemaining(grace, now)
           : `${grace > now ? "Access until" : "Access deadline passed"} · ${formatDateTime(grace, timeFormat)}`}
+        {inGracePeriod ? <span className="account-grace-label">Grace period</span> : null}
       </time>
       : <span className="account-subscription-expiry requires-payment" aria-label={label}>Access deadline unavailable</span>}
     </Tooltip>;

@@ -73,13 +73,15 @@ it("identifies each service in past-date tooltips and refreshes renewed billing 
 it("shows overdue payment in red despite a future plan date and clears it after confirmed renewal", () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-14T12:00:00Z"));
-  const subscription = { id: "chatgpt", service: "ChatGPT", expiresAt: "2026-12-13T05:37:18Z", billing: {
+  const subscription = { id: "chatgpt", service: "ChatGPT", plan: "plus", expiresAt: "2026-12-13T05:37:18Z", billing: {
     paymentRequired: true, paymentDueAt: "2026-11-13T06:37:59Z", gracePeriodEndsAt: "2026-11-20T06:37:59Z", checkedAt: "2026-11-14T11:00:00Z",
   } };
   const { container, rerender } = render(<AccountIdentity name="Emma" subscriptions={[subscription]}><span>Plus</span></AccountIdentity>);
   expect(screen.queryByText("Update payment")).not.toBeInTheDocument();
   expect(container.querySelector(".requires-payment")).toBeInTheDocument();
   expect(container.querySelector("time")).toHaveTextContent("Access until · Nov 20, 06:37 AM");
+  expect(screen.getByText("Grace period")).toBeVisible();
+  expect(container.querySelector("time")?.lastElementChild).toHaveTextContent("Grace period");
   expect(container.querySelector("time")).toHaveAttribute("datetime", subscription.billing.gracePeriodEndsAt);
   expect(container.querySelector("time")).toHaveAccessibleName(/payment required since .*Access may continue until .*November 20.*Payment status last checked/);
   expect(screen.queryByText("Exp. Dec 13")).not.toBeInTheDocument();
@@ -87,6 +89,7 @@ it("shows overdue payment in red despite a future plan date and clears it after 
   act(() => { vi.setSystemTime(new Date("2026-11-20T06:37:59Z")); window.dispatchEvent(new Event("focus")); });
   expect(container.querySelector("time")).toHaveTextContent("Access deadline passed · Nov 20, 06:37 AM");
   expect(container.querySelector("time")).toHaveAccessibleName(/payment grace period ended/);
+  expect(screen.queryByText("Grace period")).not.toBeInTheDocument();
   expect(screen.getByText("Emma")).toBeVisible();
   rerender(<AccountIdentity name="Emma" subscriptions={[{ ...subscription, billing: { ...subscription.billing, paymentRequired: false } }]}><span>Plus</span></AccountIdentity>);
   expect(container.querySelector("time")).toHaveTextContent("Exp. Dec 13, 05:37 AM");

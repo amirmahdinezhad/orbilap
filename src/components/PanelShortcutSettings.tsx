@@ -84,7 +84,7 @@ export function PanelShortcutSettings({ preferences, active, disabled, registrat
   };
   return <section className="settings-section settings-choice" aria-labelledby={`${id}-title`}>
     <div className="settings-choice-heading">
-      <h3 id={`${id}-title`}>Keyboard shortcut</h3>
+      <h3 className="settings-section-title" id={`${id}-title`}>Keyboard shortcut</h3>
     </div>
     <div className="settings-group">
       <div className="setting-row">

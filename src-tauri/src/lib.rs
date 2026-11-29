@@ -25,7 +25,6 @@ mod device_sync;
 mod device_usage;
 mod timestamps;
 pub mod quota;
-mod floating_usage;
 mod panel_shortcut;
 pub mod settings;
 pub mod workspaces;
@@ -784,7 +783,6 @@ pub fn run() {
     #[cfg(debug_assertions)]
     { context.config_mut().identifier = "com.7skylab.orbilap.dev".into(); }
     let commands: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
-            floating_usage::floating_usage_limit_options, floating_usage::floating_usage_snapshot, floating_usage::floating_usage_action, floating_usage::floating_usage_drag,
             set_panel_file_import,
             set_panel_shortcut_recording, hide_panel_from_shortcut,
             get_state,
@@ -839,7 +837,6 @@ pub fn run() {
         .manage(desktop_switch::DesktopSwitch::default())
         .manage(PanelFileImport::default())
         .manage(panel_shortcut::PanelShortcut::default())
-        .manage(floating_usage::FloatingUsage::default())
         .on_page_load(|webview, payload| {
             // A full Vite reload must not retain a previous form's import state.
             if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
@@ -860,7 +857,7 @@ pub fn run() {
             panel_shortcut::handle(app, key, event.state);
         }).build())
         .invoke_handler(move |invoke: tauri::ipc::Invoke| {
-            if !floating_usage::ipc_allowed(invoke.message.webview_ref().label(), invoke.message.command()) {
+            if invoke.message.webview_ref().label() != "main" {
                 invoke.resolver.reject("This command is unavailable from this window.");
                 return true;
             }
@@ -907,7 +904,6 @@ pub fn run() {
             app.state::<panel_shortcut::PanelShortcut>().start(app.handle(), &settings.panel_shortcut);
             tray::start_monitor(app.handle(), settings);
             device_sync::start_monitor(app.handle().clone());
-            floating_usage::start_recovery(app.handle().clone());
 
             #[cfg(debug_assertions)]
             if tray::claude_preview_enabled() {
@@ -918,7 +914,6 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::Moved(position) = &event { floating_usage::moved(window, position); }
             if window.label() == "main" {
                 if let WindowEvent::ThemeChanged(_) = event {
                     if let Some(monitor) = window.try_state::<tray::MenuBarMonitor>() { monitor.appearance_changed(window.app_handle()); }
@@ -944,8 +939,8 @@ pub fn run() {
         })
         .build(context)
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if matches!(event, tauri::RunEvent::Exit) { floating_usage::flush_position(app); profile_login::shutdown();
+        .run(|_app, event| {
+            if matches!(event, tauri::RunEvent::Exit) { profile_login::shutdown();
             account_setup::shutdown(); }
         });
 }

@@ -8,28 +8,22 @@ import { validateManifest, validateSecurityReport, repository } from "./release.
 
 const notes = "Account improvements.";
 const asset = { url: `https://github.com/${repository}/releases/download/v1.0.0/Orbilap_aarch64.app.tar.gz`, signature: Buffer.from("untrusted comment: test\nsignature\ntrusted comment: test\nglobal-signature\n").toString("base64") };
-const intelAsset = { ...asset, url: asset.url.replace("_aarch64", "_x64") };
-const manifest = () => ({ version: "1.0.0", notes, pub_date: "2026-10-30T00:00:00Z", platforms: { "darwin-aarch64": { ...asset }, "darwin-x86_64": { ...intelAsset } } });
+const manifest = () => ({ version: "1.0.0", notes, pub_date: "2026-10-30T00:00:00Z", platforms: { "darwin-aarch64": { ...asset } } });
 
-test("accepts separate Apple Silicon and Intel feeds with reviewed release notes", () => {
+test("accepts an Apple Silicon feed with reviewed release notes", () => {
   validateManifest(manifest(), "1.0.0", notes);
 });
-test("rejects universal, swapped or shared architecture archives", () => {
-  for (const [apple, intel] of [
-    [asset.url.replace("_aarch64", "_universal"), asset.url.replace("_aarch64", "_universal")],
-    [intelAsset.url, asset.url],
-    [asset.url, asset.url],
-    [intelAsset.url, intelAsset.url],
-  ]) {
+test("rejects Intel and universal assets or extra platforms", () => {
+  for (const suffix of ["_x64", "_universal"]) {
     const invalid = manifest();
-    invalid.platforms["darwin-aarch64"].url = apple;
-    invalid.platforms["darwin-x86_64"].url = intel;
+    invalid.platforms["darwin-aarch64"].url = asset.url.replace("_aarch64", suffix);
     assert.throws(() => validateManifest(invalid, "1.0.0", notes), /archive must match/);
   }
+  const extra = manifest(); extra.platforms["darwin-x86_64"] = { ...asset };
+  assert.throws(() => validateManifest(extra, "1.0.0", notes), /Apple Silicon only/);
 });
-test("rejects stale versions, missing Intel support and unreviewed notes", () => {
-  const missingIntel = manifest(); delete missingIntel.platforms["darwin-x86_64"];
-  for (const invalid of [missingIntel, { ...manifest(), version: "0.9.0" }, { ...manifest(), notes: "placeholder" }]) {
+test("rejects stale versions, missing Apple Silicon support and unreviewed notes", () => {
+  for (const invalid of [{ ...manifest(), platforms: {} }, { ...manifest(), version: "0.9.0" }, { ...manifest(), notes: "placeholder" }]) {
     assert.throws(() => validateManifest(invalid, "1.0.0", notes));
   }
 });
@@ -38,8 +32,6 @@ test("rejects unsigned, mutable and foreign downloads", () => {
     const invalid = manifest(); invalid.platforms["darwin-aarch64"] = replacement;
     assert.throws(() => validateManifest(invalid, "1.0.0", notes));
   }
-  const unsignedIntel = manifest(); unsignedIntel.platforms["darwin-x86_64"].signature = "";
-  assert.throws(() => validateManifest(unsignedIntel, "1.0.0", notes));
 });
 test("publication without explicit approval fails before invoking GitHub", () => {
   assert.throws(() => execFileSync(process.execPath, ["scripts/release.mjs", "publish"], { stdio: "pipe" }), (error) => {
@@ -101,7 +93,6 @@ test("rejects URL traversal, encoded separators and extra URL components", () =>
   ]) {
     const invalid = manifest();
     invalid.platforms["darwin-aarch64"].url = url;
-    invalid.platforms["darwin-x86_64"].url = url;
     assert.throws(() => validateManifest(invalid, "1.0.0", notes));
   }
 });

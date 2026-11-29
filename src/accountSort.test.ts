@@ -8,7 +8,7 @@ const accounts = [
   { id: "a", name: "Emma", subscription: { id: "chatgpt", service: "ChatGPT", expiresAt: "2026-11-10T00:00:00Z" } },
   { id: "unknown", name: "Ali", subscription: { id: "chatgpt", service: "ChatGPT", expiresAt: "invalid" } },
 ];
-const ids = (items: typeof accounts) => items.map(item => item.id);
+const ids = (items: readonly { id: string }[]) => items.map(item => item.id);
 afterEach(() => localStorage.clear());
 describe("account sorting", () => {
   it("keeps active-first as the default, without pinning active accounts over an explicit sort", () => {
@@ -36,6 +36,48 @@ describe("account sorting", () => {
     const candidates = [zoe, unknown, overdue];
     expect(ids(sortAccounts(candidates, { mode: "expiry", descending: false }, null, {}, now))).toEqual(["a", "b", "unknown"]);
     expect(ids(sortAccounts(candidates, { mode: "expiry", descending: true }, null, {}, now))).toEqual(["b", "a", "unknown"]);
+  });
+
+  it("puts Plus accounts in their extra week first in both expiry directions", () => {
+    const plus = (id: string, expiresAt: string, gracePeriodEndsAt?: string) => ({
+      id, name: id, subscription: {
+        id: "chatgpt", service: "ChatGPT", plan: "Plus", expiresAt,
+        billing: { paymentRequired: !!gracePeriodEndsAt, gracePeriodEndsAt, checkedAt: new Date(now).toISOString() },
+      },
+    });
+    const candidates = [
+      plus("regular-soon", "2026-11-10T06:00:00Z"),
+      plus("grace-soon", "2026-12-01T10:00:00Z", "2026-11-11T15:00:00Z"),
+      plus("regular-later", "2026-12-01T10:00:00Z"),
+      plus("grace-later", "2026-12-03T10:00:00Z", "2026-11-13T14:00:00Z"),
+      plus("grace-tie", "2026-12-03T10:00:00Z", "2026-11-13T14:00:00Z"),
+      { ...plus("unknown", "invalid"), subscription: null },
+    ];
+    expect(ids(sortAccounts(candidates, { mode: "expiry", descending: false }, "regular-soon", {}, now)))
+      .toEqual(["grace-soon", "grace-later", "grace-tie", "regular-soon", "regular-later", "unknown"]);
+    expect(ids(sortAccounts(candidates, { mode: "expiry", descending: true }, "regular-soon", {}, now)))
+      .toEqual(["grace-later", "grace-tie", "grace-soon", "regular-later", "regular-soon", "unknown"]);
+    expect(ids(sortAccounts(candidates, { mode: "name", descending: true }, null, {}, now)))
+      .toEqual(["unknown", "regular-soon", "regular-later", "grace-tie", "grace-soon", "grace-later"]);
+  });
+
+  it("does not prioritize ended, unconfirmed, unknown or non-Plus grace access", () => {
+    const subscription = {
+      id: "chatgpt", service: "ChatGPT", plan: "plus", expiresAt: "2026-12-01T00:00:00Z",
+      billing: { paymentRequired: true, gracePeriodEndsAt: "2026-11-13T00:00:00Z", checkedAt: new Date(now).toISOString() },
+    };
+    const candidates = [
+      { id: "ended", name: "Ended", subscription: { ...subscription, status: "expired" as const } },
+      { id: "pro", name: "Pro", subscription: { ...subscription, plan: "pro" } },
+      { id: "other", name: "Other", subscription: { ...subscription, id: "antigravity" } },
+      { id: "unconfirmed", name: "Unconfirmed", subscription: { ...subscription, billing: { ...subscription.billing, paymentRequired: false } } },
+      { id: "unknown", name: "Unknown", subscription: { ...subscription, billing: { ...subscription.billing, gracePeriodEndsAt: "invalid" } } },
+      { id: "boundary", name: "Boundary", subscription: { ...subscription, billing: { ...subscription.billing, gracePeriodEndsAt: new Date(now).toISOString() } } },
+      { id: "past", name: "Past", subscription: { ...subscription, billing: { ...subscription.billing, gracePeriodEndsAt: "2026-11-07T00:00:00Z" } } },
+      { id: "regular", name: "Regular", subscription: { id: "chatgpt", service: "ChatGPT", expiresAt: "2026-11-09T00:00:00Z" } },
+    ];
+    expect(ids(sortAccounts(candidates, { mode: "expiry", descending: false }, null, {}, now)))
+      .toEqual(["past", "boundary", "regular", "ended", "pro", "other", "unconfirmed", "unknown"]);
   });
 
   it("waits for the last exhausted primary window, not the earliest reset", () => {

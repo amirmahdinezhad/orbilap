@@ -99,7 +99,7 @@ function main() {
     // Cargo metadata can unify optional features from other platforms. Use the
     // target's feature-resolved tree for the test and production builds.
     const packages = new Set();
-    for (const target of ["aarch64-apple-darwin", "x86_64-apple-darwin"]) {
+    for (const target of ["aarch64-apple-darwin"]) {
       for (const features of [
         ["--edges", "normal,build,dev"],
         ["--edges", "normal,build", "--features", "tauri/custom-protocol"],
@@ -171,7 +171,7 @@ function main() {
       }
     }
     console.log(
-      "Security checks passed for Apple Silicon and Intel macOS. Review other-target findings and the manual release checklist in docs/SECURITY.md.",
+      "Security checks passed for Apple Silicon macOS. Review other-target findings and the manual release checklist in docs/SECURITY.md.",
     );
   } catch (error) {
     console.error(error.message);

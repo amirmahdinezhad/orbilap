@@ -111,7 +111,6 @@ impl Default for MultiProfileSettings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
-    pub floating_usage: crate::floating_usage::Preferences,
     pub panel_shortcut: crate::panel_shortcut::Preferences,
     /// Panel refresh cadence in seconds (clamped to 10..=300).
     pub refresh_interval_secs: u32,
@@ -228,7 +227,6 @@ impl CodexAccountPreferences {
 impl Default for AppSettings {
     fn default() -> Self {
         AppSettings {
-            floating_usage: crate::floating_usage::Preferences::default(),
             panel_shortcut: crate::panel_shortcut::Preferences::default(),
             refresh_interval_secs: default_refresh(),
             usage_show_remaining: true,
@@ -272,7 +270,6 @@ impl AppSettings {
     }
     /// Keep every value inside the range the UI expects.
     pub fn normalize(&mut self) {
-        self.floating_usage.normalize();
         self.refresh_interval_secs = self.refresh_interval_secs.clamp(10, 300);
         self.provider_accents.retain(|id, color| {
             matches!(id.as_str(), "codex" | "claude" | "opencode" | "opencode-go")
@@ -333,8 +330,7 @@ pub fn read_settings(path: &Path) -> AppSettings {
         if map.keys().any(|k| {
             !matches!(
                 k.as_str(),
-                "floatingUsage"
-                    | "panelShortcut"
+                "panelShortcut"
                     | "refreshIntervalSecs"
                     | "usageShowRemaining"
                     | "menuBarEnabled"
@@ -685,13 +681,14 @@ mod tests {
         let file = dir.join("agent-rtl.settings.json");
         std::fs::write(
             &file,
-            r#"{"refreshIntervalSecs":30,"billingDay":15,"autoUpdateChecks":true}"#,
+            r#"{"refreshIntervalSecs":30,"billingDay":15,"autoUpdateChecks":true,"floatingUsage":{"enabled":true,"providers":["codex"]}}"#,
         )
         .unwrap();
         let settings = read_settings(&file);
         assert_eq!(settings.refresh_interval_secs, 30);
         let raw = std::fs::read_to_string(&file).unwrap();
         assert!(!raw.contains("billingDay"), "legacy keys must be gone");
+        assert!(!raw.contains("floatingUsage"), "removed feature preferences must be gone");
         assert!(
             !raw.contains("autoUpdateChecks"),
             "legacy keys must be gone"

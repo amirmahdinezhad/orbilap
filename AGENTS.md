@@ -47,8 +47,7 @@
   required documentation and release notes and security evidence.
 - Measure production bundle changes against a comparable build. Remove unused
   code, dependencies and duplicate assets where measurements justify it.
-  Preserve provider behavior, accessibility, updater verification and both
-  supported macOS architectures.
+  Preserve provider behavior, accessibility, updater verification and the supported Apple Silicon architecture.
 
 ## Release workflow
 
@@ -77,11 +76,11 @@
 - After approval, push the reviewed commit and `v<version>` tag to
   `amirmahdinezhad/orbilap`. Build locally from the exact tagged commit and
   upload verified assets to a **draft** GitHub Release; GitHub Actions is not used.
-  Always build separate `aarch64-apple-darwin` (Apple Silicon) and
-  `x86_64-apple-darwin` (Intel) releases to keep downloads small; do not ship a
-  universal bundle by default. Each architecture needs its own DMG, updater
-  archive and signature. Map each `latest.json` platform to its matching archive.
-  Verify both DMGs, updater archives, signatures, single-architecture binaries, checksums,
+  Build only `aarch64-apple-darwin` (Apple Silicon), starting with 1.1.1 and
+  all future releases (owner decision, 2026-11-30). Do not build or publish Intel
+  or universal assets. The updater feed contains `darwin-aarch64` only. Keep
+  historical release notes/evidence intact; 1.1.0 was the last Intel release.
+  Verify the DMG, updater archive, signature, arm64 binary, checksums,
   release notes and `latest.json` before publishing
   with `pnpm run release:publish --approved`.
 - Confirm the public feed and assets work without GitHub authentication and
@@ -176,29 +175,39 @@ state and guarded hiding; no general plugin registration permission was added.
 Use `pnpm exec vitest run`, `cargo check --offline --locked` and
 `cargo test --offline --locked` for changes, plus the native dev checklist above.
 
-## Floating usage implementation
+## Removed Floating usage
 
-The opt-in floating usage window reuses the existing native monitor and active
-workspace/account limit preferences. Keep it non-key and unfocused; on macOS show
-it with orderFrontRegardless rather than makeKeyAndOrderFront. Its webview has
-only event listen/unlisten capability. Guard snapshot/action/native drag commands
-by its window label, and keep account, settings and updater commands main-only.
-The header initiates native dragging on mouse-down; the readout opens the existing
-panel. Persist position with the existing private writer and recover into monitor
-work areas. Never introduce a second credential probe or expose provider failures.
+Owner decision, 2026-11-29: Floating usage is removed entirely. Do not restore its
+window, preferences, IPC, monitoring branches or settings controls.
 
-Floating uses equal provider segments of one progress ring, without logos, in a 60pt circle
-(72pt native frame) for any service count. Preserve canonical provider ordering,
-unknown muted/unfilled state, existing remaining/used semantics and full tooltip/
-accessibility details. Never restore expansion IPC or a second quota polling loop.
+## Mandatory build cleanup
 
-Keep the floating orb pure black and Codex white across themes and all Button
-interaction states. Antigravity uses solid brand blue #3186FF from its bundled SVG logo, per the
-owner’s latest choice. Each selected provider owns 1/N of one ring, with
-a clear gap between services, rather than concentric rings.
+- After every successful build and verification of its replacement, delete superseded project-owned build outputs and temporary build directories. This includes old versioned installers, packages, archives, duplicate QA builds and intermediate compilation output. Keep only the latest verified output for each currently required platform/configuration; retain an older build only when the owner explicitly requests it, and record its purpose and removal condition.
+- Before building, check for and remove already-obsolete outputs so a new build does not compound disk usage. After verification, finish cleanup before handing off the task. If the new build fails, preserve the last working build.
+- Scope cleanup to identified generated paths owned by this project. Preserve source, Git history, dependencies, signing material, user data and files needed by a running app or concurrent build. Never use a broad recursive deletion or blanket Git cleanup as a substitute for identifying build artifacts.
+- Record the cleaned paths and measured disk space reclaimed in the task evidence. If cleanup cannot be completed, report the exact remaining paths and reason; do not silently leave old builds accumulating.
 
-Floating limit selection: one independent limit per provider in private machine
-preferences, legacy fallback to first Menu bar selection. Settings uses main-only
-floating_usage_limit_options and floating-limit-options-updated from the existing
-monitor cache; no additional provider probe. Keep that IPC unavailable to floating
-webview, filter stale workspace/account options and preserve unavailable choices.
+## Mandatory large-file housekeeping
+
+- The owner's goal is to keep each project's contribution to macOS Storage > Documents > Large Files minimal. Apply this rule to every task, including debugging, testing, downloads and documentation, even when no build is produced. Keep a file only while it serves a current project need; do not accumulate files just in case.
+- Before handing off, inventory project-owned files of 100 MB or more, and check generated folders for large aggregate usage. This is a project audit threshold, not a claim about the macOS listing threshold. Remove obsolete or duplicate files and report the path, size and current purpose of each large file retained. Review existing leftovers as well as files created by the task.
+- Remove unneeded installers, setup app copies, packaged Electron runtimes, Rust intermediate libraries/debug symbols, archives, downloaded bundles, temporary test datasets, diagnostic dumps, verbose logs, screen recordings and duplicate screenshots when their task is finished. Keep only deliverables actually required by the owner. Do not retain separate provider/QA copies of the same runtime or package without a current functional need.
+- Put temporary task artifacts in a designated temporary directory and clean it before handoff. Keep concise verification notes and the smallest useful evidence. Large evidence needed for an unresolved issue or pending owner review must have a recorded reason and removal condition; remove it when that condition is met. Prefer overwriting a stable output path to creating dated/versioned duplicates.
+- Routine removal of identified disposable project artifacts is part of finishing the task. Preserve source assets, user data, installed apps, active dependencies, signing material and files used by running processes. Do not delete necessary files merely to empty the macOS list. Record cleaned paths and measured reclaimed space; report anything left unresolved. These instructions require task-end cleanup and do not constitute an automatic background cleaner.
+- Enforce artifact retention in the build, packaging and test scripts themselves; AGENTS.md instructions alone are insufficient. After a verified successful run, automatically remove owned extracted .app verification copies, temporary test homes and staging directories, leaving only required current deliverables and concise evidence. Preserve active files and the last working deliverable on failure. Verify two consecutive runs do not accumulate duplicate app bundles or superseded outputs. Record missing script enforcement as open work, not as an implemented fix.
+
+## Build performance and current compiler cache
+
+The owner requested reduced build latency on 2026-11-29. `pnpm build` uses scripts/frontend-build.mjs: unchanged inputs and an intact dist manifest reuse the verified frontend output across architecture builds. Source, assets, environment, Node or lockfile changes and missing/modified output force TypeScript and Vite again. Independent release checks and tests are still mandatory.
+
+Rust development/test profiles omit embedded debug symbols; release uses full LTO with 4 codegen units and size optimization. Keep the current Cargo dependency and incremental cache to make repeat builds fast; it is an explicit current-use compiler cache, not a retained old deliverable. Remove superseded profile experiments and obsolete app/bundle copies; do not run cargo clean after every task. Use a symbol-enabled temporary profile override when debugging requires it, and clean that temporary profile afterwards. Prefer the compact full-LTO/4-codegen-unit profile; do not restore ThinLTO/16 merely for speed because the owner rejected doubling executable size. Port 5174, Apple Silicon-only distribution, signing, updater verification and release approval rules remain unchanged.
+
+## Local test output versus public release
+
+Owner decision, 2026-11-29: when the owner asks for a test build, test output or local installer at the existing version, use the fast local-test path. Defer security scans/audits, full unit/regression and browser/native integration suites, release-note/publication checks, other-platform builds and installation rehearsals to an explicitly requested GitHub/public release or new version. Keep compilation/typechecking, required packaging signatures and checksum/architecture/version integrity checks, and cleanup of temporary output. Do not disable runtime trust, TLS, signature verification, host integrity or rollback. Record checks actually run and skipped; a local test is not release approval. Run the full release/security gate on the exact final source before a new version or GitHub/public publication. This decision supersedes older instructions that require the full release gate for every local test package.
+
+## Compact same-version local tests
+
+The owner superseded the earlier ThinLTO/16 tradeoff on 2026-11-29: use full LTO and four codegen units to keep the executable near its original size. The matched-source stripped executable returned from 11,325,000 bytes to 5,370,848; the real Tauri test bundle measured 5,356,208 bytes and its ZIP 6,961,106 bytes. Do not double the application size to shorten compilation.
+
+For a requested same-version test output, run `pnpm build:test`, not the full release gate. It produces one current host-architecture ZIP in local-test-artifacts, preserving the previous verified archive on failure. It compiles/typechecks and verifies signatures, architecture, version and archive contents; it skips full security/regression/integration suites and publication work. A version differing from a retained release-artifacts/latest.json is rejected by this path and must use the full new-version workflow. New versions and GitHub/publication still require all release/security gates. The test builder preserves Cargo's pre-strip linked binary and timestamp after creating the stripped delivery bundle, avoiding an unnecessary relink on the next identical run. Temporary app and backup copies are removed at completion; runtime signature, TLS, host/account protections and updater behavior stay active.

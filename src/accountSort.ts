@@ -48,7 +48,7 @@ export function accountSortMetrics(quota: QuotaSet | null | undefined, now: numb
   };
 }
 
-/** Sort within a provider; unknown values stay last in either direction, ties retain saved order. */
+/** Sort within a provider; Plus grace access leads expiry sorting, unknowns stay last, ties retain saved order. */
 export function sortAccounts<T extends SortableAccount>(accounts: readonly T[], preference: AccountSortPreference, activeId: string | null | undefined,
   quotas: Record<string, QuotaSet | null | undefined>, now: number, knownWindows: Record<string, string[]> = {}): T[] {
   if (preference.mode === "active") return activeAccountFirst([...accounts], activeId);
@@ -57,11 +57,16 @@ export function sortAccounts<T extends SortableAccount>(accounts: readonly T[], 
     const metrics = account.connected === false || isSubscriptionExpired(account.subscription, now) ? { ready: null, capacity: null, resets: null }
       : accountSortMetrics(quotas[account.id], now, knownWindows[account.id]);
     const expiry = Date.parse(subscriptionDeadline(account.subscription) ?? "");
+    const gracePriority = mode === "expiry" && account.subscription?.id === "chatgpt"
+      && account.subscription.plan?.trim().toLowerCase() === "plus"
+      && account.subscription.billing?.paymentRequired === true
+      && !isSubscriptionExpired(account.subscription, now) && expiry > now;
     const value = mode === "name" ? account.name : mode === "expiry" ? (Number.isFinite(expiry) ? expiry : null)
       : mode === "resets" ? metrics.resets : mode === "ready" ? metrics.ready : metrics.capacity;
-    return { account, index, value };
+    return { account, index, value, gracePriority };
   });
   return ranked.sort((a, b) => {
+    if (a.gracePriority !== b.gracePriority) return a.gracePriority ? -1 : 1;
     if (a.value == null || b.value == null) return a.value == null && b.value == null ? a.index - b.index : a.value == null ? 1 : -1;
     const comparison = typeof a.value === "string" && typeof b.value === "string" ? a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" }) : Number(a.value) - Number(b.value);
     return (preference.descending ? -comparison : comparison) || a.index - b.index;

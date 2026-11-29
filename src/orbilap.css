@@ -116,7 +116,7 @@
 /* Apply aliases at every existing token boundary, including body portals. */
 :root, [data-theme="light"], #root, #root:has(> .home-header),
 [data-theme="light"] #root:has(> .home-header),
-.ak-dialog, .workspace-setup, .workspace-picker-panel, .ui-select-content, .floating-usage-card {
+.ak-dialog, .workspace-setup, .workspace-picker-panel, .ui-select-content {
   --home-bg: var(--orbilap-background);
   --home-surface: var(--orbilap-card);
   --home-surface-top: var(--orbilap-surface);
@@ -361,6 +361,10 @@
   box-shadow: var(--orbilap-segment-shadow), inset 0 0 0 1px color-mix(in srgb, var(--orbilap-foreground) 8%, transparent);
   backdrop-filter: blur(4px);
 }
+.ak-dialog .ui-selectable-badge[data-state="on"] .ui-selectable-badge-face {
+  background: var(--orbilap-segment-sheen), var(--orbilap-segment-selection);
+  box-shadow: none;
+}
 .ak-dialog button.ui-switch { width: 40px; height: 24px; padding: 2px; background: var(--orbilap-input); }
 .ak-dialog button.ui-switch[data-state="checked"] { background: var(--orbilap-primary); }
 .ak-dialog button.ui-switch .ui-switch-thumb { width: 20px; height: 20px; background: var(--orbilap-foreground); box-shadow: var(--orbilap-shadow-control); transition: transform var(--orbilap-motion-ui) var(--ease-out); }
@@ -406,8 +410,7 @@
   .home-accounts .account-card { padding: 12px 14px; }
 }
 /* Match the composed settings card even where legacy section rules are more specific. */
-.ak-dialog.settings-card .settings-general > .settings-group,
-.ak-dialog .menubar-colors > .settings-group {
+.ak-dialog.settings-card .settings-general > .settings-group {
   border: 0; border-radius: 16px; background: var(--orbilap-card);
   box-shadow: var(--orbilap-shadow-panel);
 }
@@ -421,23 +424,30 @@
   box-shadow: var(--orbilap-shadow-panel), inset 0 0 0 1px var(--home-warning);
 }
 
-/* Active identity keeps Orbilap's green status treatment within Orbilap geometry. */
-.home-accounts .account-card.is-active:not(.is-disconnected),
+/* Only the Active badge carries green inside neutral home account cards. */
+.home-accounts .account-card .account-active-label,
 .workspace-current-card {
   --home-selected-surface: #151e18;
   --workspace-active-control: #20352a;
   --workspace-active-ink: #c8f3df;
   --workspace-active-edge: #2a382f;
+}
+.workspace-current-card {
   background: var(--home-selected-surface);
   box-shadow: var(--orbilap-shadow-panel), inset 0 0 0 1px var(--workspace-active-edge);
 }
-[data-theme="light"] :is(.home-accounts .account-card.is-active:not(.is-disconnected), .workspace-current-card) {
-  --home-selected-surface: #eaf4ed;
+.home-accounts .account-card.is-active:not(.is-disconnected) {
+  --home-selected-surface: var(--orbilap-card);
+  background: var(--orbilap-card);
+  box-shadow: var(--orbilap-shadow-panel);
+}
+[data-theme="light"] :is(.home-accounts .account-card .account-active-label, .workspace-current-card) {
   --workspace-active-control: #d7ebe0;
   --workspace-active-ink: #215f43;
   --workspace-active-edge: #c6dbce;
 }
-.home-accounts .account-card.is-active:not(.is-disconnected) :is(.account-monogram, .account-active-label, .plan-badge),
+[data-theme="light"] .workspace-current-card { --home-selected-surface: #eaf4ed; }
+.home-accounts .account-card .account-active-label,
 .workspace-current-card > .workspace-mark {
   background: var(--workspace-active-control);
   color: var(--workspace-active-ink);
@@ -737,3 +747,42 @@
 .ui-radio-option-preview { display: grid; justify-items: center; min-width: 0; width: 100%; }
 .ak-dialog button.ui-radio-option[data-preview="true"] { align-items: flex-start; }
 .ui-radio-option[data-preview="true"] .ui-radio-mark { margin-top: 0.125rem; }
+
+/* Settings text roles: one hierarchy across General, Usage, Menubar and Updates. */
+.ak-dialog.settings-card {
+  --settings-heading-size: 12px;
+  --settings-heading-weight: 600;
+  --settings-label-size: 13px;
+  --settings-label-weight: 500;
+  --settings-help-size: 12px;
+  --settings-help-weight: 400;
+  --settings-text-leading: 1.5;
+}
+.ak-dialog.settings-card .settings-section-title {
+  font-size: var(--settings-heading-size);
+  font-weight: var(--settings-heading-weight);
+  line-height: var(--settings-text-leading);
+  letter-spacing: 0;
+  color: var(--home-text);
+  margin-inline: 0;
+}
+.ak-dialog.settings-card :is(.setting-name, .usage-display-label, .menubar-format-label, .checkbox-label) {
+  font-size: var(--settings-label-size);
+  font-weight: var(--settings-label-weight);
+  line-height: var(--settings-text-leading);
+  letter-spacing: 0;
+  color: var(--home-text);
+}
+.ak-dialog.settings-card .checkbox-row:has(.ui-checkbox[data-state="checked"]) .checkbox-label {
+  font-weight: var(--settings-label-weight);
+}
+.ak-dialog.settings-card .checkbox-label { transition: none; }
+.ak-dialog.settings-card :is(.setting-desc, .setting-note, .menubar-source-account, .usage-account small, .update-brand p, .update-release > p, .update-download-progress > p) {
+  font-size: var(--settings-help-size);
+  font-weight: var(--settings-help-weight);
+  line-height: var(--settings-text-leading);
+  letter-spacing: 0;
+}
+.ak-dialog.settings-card :is(.setting-desc, .setting-note:not(.error), .menubar-source-account, .usage-account small, .update-brand p, .update-release > p, .update-download-progress > p) {
+  color: var(--home-muted);
+}

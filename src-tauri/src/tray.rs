@@ -63,7 +63,7 @@ impl MenuBarState {
 
     fn active_profile(&mut self, generation: u64, profile: Option<ProfileUsage>) -> bool {
         if generation != self.generation { return false; }
-        let profile = profile.filter(|profile| menu_bar_account(&self.settings, profile) || crate::floating_usage::selected(&self.settings, profile));
+        let profile = profile.filter(|profile| menu_bar_account(&self.settings, profile));
         let previous = self.profiles.iter().find(|profile| profile.provider == "antigravity").cloned();
         if previous.as_ref().map(|profile| &profile.id) != profile.as_ref().map(|profile| &profile.id) {
             self.invalidate_provider("antigravity");
@@ -78,7 +78,7 @@ impl MenuBarState {
     }
 
     fn provider_changed(&mut self, provider: &str) {
-        if crate::floating_usage::provider_enabled(&self.settings, provider) || self.settings.active_workspace().map_or(self.settings.menu_bar_provider.id() == provider, |w| w.shows_menu_bar_provider(provider)) {
+        if self.settings.active_workspace().map_or(self.settings.menu_bar_provider.id() == provider, |w| w.shows_menu_bar_provider(provider)) {
             self.invalidate_provider(provider);
         }
         self.profiles.retain(|profile| profile.provider != provider);
@@ -105,9 +105,7 @@ impl MenuBarState {
             || self.settings.codex_display_mode != settings.codex_display_mode
             || self.settings.menu_bar_enabled != settings.menu_bar_enabled
             || self.settings.multi_profile != settings.multi_profile
-            || self.settings.auto_switch_enabled != settings.auto_switch_enabled
-            || self.settings.floating_usage.enabled != settings.floating_usage.enabled
-            || self.settings.floating_usage.ids() != settings.floating_usage.ids();
+            || self.settings.auto_switch_enabled != settings.auto_switch_enabled;
         let refresh_changed = source_changed
             || self.settings.menu_bar_window != settings.menu_bar_window
             || self.settings.refresh_interval_secs != settings.refresh_interval_secs
@@ -134,10 +132,6 @@ impl MenuBarState {
 }
 
 impl MenuBarMonitor {
-    pub fn floating_limit_options(&self) -> crate::floating_usage::LimitOptions {
-        let state=self.state.lock().unwrap_or_else(|e|e.into_inner());
-        crate::floating_usage::limit_options(&state.settings,&state.profiles)
-    }
     pub fn active_antigravity(&self, app: &AppHandle, generation: u64, profile: Option<ProfileUsage>) {
         if self.state.lock().unwrap_or_else(|e| e.into_inner()).active_profile(generation, profile) {
             paint(app, self.state.clone());
@@ -178,12 +172,11 @@ impl MenuBarMonitor {
     /// Apply saved preferences immediately and wake the selected-source probe.
     pub fn update(&self, app: &AppHandle, settings: AppSettings) {
         app.state::<crate::desktop_switch::DesktopSwitch>().cancel_unenrolled(&settings);
-        let (changed, resized) = {
+        let changed = {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            let resized = state.settings.floating_usage.mode != settings.floating_usage.mode;
-            (state.update(settings), resized)
+            state.update(settings)
         };
-        if changed || resized {
+        if changed {
             paint(app, self.state.clone());
         }
         if changed { self.refresh(); }
@@ -237,40 +230,6 @@ fn claude_preview() -> (AppSettings, Vec<ProfileUsage>) {
     (settings, profiles)
 }
 
-/// Rebuild this read-only projection per paint: get_state can replace monitor settings.
-#[cfg(debug_assertions)]
-fn floating_demo() -> (AppSettings, Vec<ProfileUsage>) {
-    let (mut settings, mut profiles) = claude_preview();
-    settings.floating_usage.enabled = true;
-    settings.floating_usage.providers = Some(vec!["codex".into(), "claude".into(), "antigravity".into()]);
-    let workspace = &mut settings.workspaces[0];
-    workspace.antigravity_account_ids = vec!["demo-antigravity".into()];
-    workspace.usage.account_windows.insert("demo-antigravity".into(),vec!["Gemini 4 Carbon · Weekly".into()]);
-    profiles.push(ProfileUsage {
-        plan: None, id:"demo-antigravity".into(), name:"Antigravity demo".into(),
-        provider:"antigravity".into(), active:true,
-        quota:Some(QuotaSet { provider:"antigravity".into(), error:None, as_of:None,reset_credits:None,
-            windows:Some(vec![QuotaWindow { window:"Gemini 4 Carbon · Weekly".into(),percent:40.0,resets_at:None,status:None }]) }),
-    });
-    for profile in &mut profiles {
-        if let Some(quota)=&mut profile.quota {
-            if let Some(windows)=&mut quota.windows { for window in windows { window.percent=50.0; } }
-        }
-    }
-    (settings, profiles)
-}
-
-/// Keep synthetic readings separate while allowing the owner's warning controls to be tested.
-#[cfg(debug_assertions)]
-fn floating_demo_with_preferences(real: &AppSettings) -> (AppSettings, Vec<ProfileUsage>) {
-    let (mut settings, profiles) = floating_demo();
-    if let Some(workspace) = real.active_workspace() {
-        settings.workspaces[0].usage.warning_colors = workspace.usage.warning_colors;
-        settings.workspaces[0].usage.warning_thresholds = workspace.usage.warning_thresholds.clone();
-    }
-    (settings, profiles)
-}
-
 /// Start once after the tray exists; no quota requests are made while disabled.
 pub fn start_monitor(app: &AppHandle, settings: AppSettings) {
     let (wake, receiver) = mpsc::sync_channel(1);
@@ -286,12 +245,8 @@ pub fn start_monitor(app: &AppHandle, settings: AppSettings) {
     });
     // Explicit development preview: no credentials, account writes or background probes.
     #[cfg(debug_assertions)]
-    if claude_preview_enabled() || std::env::var("ORBILAP_PREVIEW_FLOATING").as_deref() == Ok("1") {
-        let (mut settings, profiles) = claude_preview();
-        if std::env::var("ORBILAP_PREVIEW_FLOATING").as_deref() == Ok("1") {
-            settings.floating_usage.enabled = true;
-            settings.floating_usage.providers = Some(vec!["codex".into(), "claude".into()]);
-        }
+    if claude_preview_enabled() {
+        let (settings, profiles) = claude_preview();
         {
             let mut preview = state.lock().unwrap_or_else(|e| e.into_inner());
             preview.settings = settings;
@@ -340,7 +295,6 @@ pub fn start_monitor(app: &AppHandle, settings: AppSettings) {
                 let profiles = if settings.multi_profile.enabled
                     || settings.menu_bar_enabled
                     || settings.codex_menu_bar_enabled()
-                    || settings.floating_usage.enabled
                     || codex_cycle_enabled(&settings)
                     || antigravity_cycle(&settings).is_some()
                 {
@@ -417,14 +371,6 @@ fn paint(app: &AppHandle, state: Arc<Mutex<MenuBarState>>) {
     let _ = app.run_on_main_thread(move || {
         let state = state.lock().unwrap_or_else(|e| e.into_inner());
         let now = time::OffsetDateTime::now_utc();
-        #[cfg(debug_assertions)]
-        let demo = (std::env::var("ORBILAP_PREVIEW_FLOATING").as_deref() == Ok("1")).then(|| floating_demo_with_preferences(&state.settings));
-        #[cfg(debug_assertions)]
-        let (floating_settings, floating_profiles) = demo.as_ref().map(|(settings,profiles)| (settings,profiles.as_slice()))
-            .unwrap_or((&state.settings,state.profiles.as_slice()));
-        #[cfg(not(debug_assertions))]
-        let (floating_settings, floating_profiles) = (&state.settings,state.profiles.as_slice());
-        crate::floating_usage::publish(&handle, floating_settings, floating_profiles, now);
         let light_menu_bar = menu_bar_is_light(&handle);
         let (mut labels, mut icon_accent) = menu_bar_labels(&state.settings, &state.profiles, now);
         if state.settings.active_workspace().is_none() && state.settings.menu_bar_enabled && state.settings.menu_bar_provider != MenuBarProvider::Codex && !state.settings.multi_profile.enabled {
@@ -511,11 +457,7 @@ fn paint(app: &AppHandle, state: Arc<Mutex<MenuBarState>>) {
             } else {
                 state.settings.usage_appearance.monochrome
             };
-            let fallback = labels
-                .iter()
-                .map(|v| if v.show_provider { format!("{} {}", crate::tray_text::provider_name(v.provider.as_deref()), v.text) } else { v.text.clone() })
-                .collect::<Vec<_>>()
-                .join("  ");
+            let fallback = crate::tray_text::fallback_text(&labels);
             let template = cfg!(target_os = "macos")
                 && apply_menu_bar_ink(&mut labels, &mut icon_accent, light_menu_bar);
             if labels.is_empty() {
@@ -731,7 +673,6 @@ fn time_remaining_fraction(window: &QuotaWindow, now: time::OffsetDateTime) -> O
 
 fn monitoring_enabled(settings: &AppSettings) -> bool {
     settings.menu_bar_enabled
-        || settings.floating_usage.enabled
         || settings.codex_menu_bar_enabled()
         || codex_cycle_enabled(settings)
         || antigravity_cycle(settings).is_some()
@@ -782,7 +723,6 @@ pub fn collect_profiles(settings: &AppSettings) -> Vec<ProfileUsage> {
             let prefs = settings.codex_accounts.get(&p.id).cloned().unwrap_or_default();
             {
                 (codex_cycle_enabled(settings) && prefs.auto_switch)
-                    || (crate::floating_usage::provider_enabled(settings, "codex") && p.active)
                     || (codex_menu_bar_account(settings, &p.id, p.active)
                         && settings.active_workspace().map_or(
                             prefs.menu_bar_enabled && !prefs.menu_bar_windows.is_empty(),
@@ -819,7 +759,7 @@ pub fn collect_profiles(settings: &AppSettings) -> Vec<ProfileUsage> {
             .filter_map(|j| j.join().ok())
             .collect::<Vec<_>>()
     });
-    if crate::floating_usage::provider_enabled(settings, "claude") || settings.active_workspace().is_none_or(|w| w.shows_menu_bar_provider("claude")) {
+    if settings.active_workspace().is_none_or(|w| w.shows_menu_bar_provider("claude")) {
     if let Ok(profiles) = crate::claude_profiles::list() {
         samples.extend(
             profiles
@@ -827,7 +767,7 @@ pub fn collect_profiles(settings: &AppSettings) -> Vec<ProfileUsage> {
                 .filter(|p| {
                     if let Some(w) = settings.active_workspace() {
                         w.claude_account_ids.as_ref().is_none_or(|ids| ids.contains(&p.profile.id))
-                            && (w.shows_menu_bar_provider("claude") || crate::floating_usage::provider_enabled(settings, "claude"))
+                            && w.shows_menu_bar_provider("claude")
                     } else { settings.multi_profile.selected_ids.contains(&p.profile.id) }
                 })
                 .map(|p| ProfileUsage {
@@ -842,7 +782,7 @@ pub fn collect_profiles(settings: &AppSettings) -> Vec<ProfileUsage> {
     }
     }
     let rotation = antigravity_cycle(settings);
-    if let Some(workspace) = settings.active_workspace().filter(|w| rotation.is_some() || w.shows_menu_bar_provider("antigravity") || crate::floating_usage::provider_enabled(settings, "antigravity")) {
+    if let Some(workspace) = settings.active_workspace().filter(|w| rotation.is_some() || w.shows_menu_bar_provider("antigravity")) {
         if let Ok(accounts) = crate::antigravity::list() {
             let email = if accounts.is_empty() { None } else { crate::account_setup::current_google_email() };
             if let Some(active) = accounts.iter().find(|account| workspace.antigravity_account_ids.contains(&account.id)
@@ -853,7 +793,7 @@ pub fn collect_profiles(settings: &AppSettings) -> Vec<ProfileUsage> {
                     quota: crate::antigravity::card_quota(&account.id).ok(), active: account.id == active.id,
                     id: account.id.clone(), name: account.name.clone(), provider: "antigravity".into(),
                 };
-                if in_rotation(&active.id) || workspace.shows_menu_bar_provider("antigravity") || crate::floating_usage::provider_enabled(settings, "antigravity") {
+                if in_rotation(&active.id) || workspace.shows_menu_bar_provider("antigravity") {
                     let current = sample(active);
                     let cutoff = 100.0 - f64::from(workspace.usage.antigravity_switch_remaining);
                     let needs_backup = in_rotation(&active.id) && current.quota.as_ref()
@@ -1224,46 +1164,6 @@ fn usage_title(
 mod tests {
     use super::*;
     use crate::settings::MenuBarProvider;
-
-    #[test]
-    fn floating_demo_survives_main_settings_reload_without_persisting_synthetic_settings() {
-        let (settings,profiles)=floating_demo();
-        let mut state=MenuBarState{provider_updates:Default::default(),settings,profiles,quota:None,generation:0};
-        state.update(AppSettings::default()); // Same replacement performed by get_state.
-        let (settings,profiles)=floating_demo();
-        let snapshot=crate::floating_usage::snapshot(&settings,&profiles,time::OffsetDateTime::now_utc());
-        assert_eq!(snapshot.items.len(),3);
-        assert_eq!(snapshot.items[2].provider,"antigravity");assert_eq!(snapshot.items[2].limits[0].used,Some(50.0));
-        assert_eq!(snapshot.items[0].provider,"codex");assert_eq!(snapshot.items[0].limits[0].used,Some(50.0));
-        assert_eq!(snapshot.items[1].provider,"claude");assert_eq!(snapshot.items[1].limits[0].used,Some(50.0));
-        assert!(state.settings.active_workspace_id.is_none());
-    }
-
-    #[test]
-    fn floating_demo_follows_real_warning_preferences_without_real_accounts() {
-        let (mut real, _) = floating_demo();
-        real.workspaces[0].usage.warning_colors = true;
-        real.workspaces[0].usage.warning_thresholds = Some(vec![50]);
-        let (demo, profiles) = floating_demo_with_preferences(&real);
-        let sample = crate::floating_usage::snapshot(&demo, &profiles, time::OffsetDateTime::now_utc());
-        assert!(sample.items.iter().all(|item| item.limits[0].warning_color.is_none()));
-        real.workspaces[0].usage.warning_colors = false;
-        let (demo, profiles) = floating_demo_with_preferences(&real);
-        assert!(crate::floating_usage::snapshot(&demo, &profiles, time::OffsetDateTime::now_utc()).items.iter().all(|item| item.limits[0].warning_color.is_none()));
-    }
-
-    #[test]
-    fn floating_density_changes_keep_cache_and_do_not_request_a_provider_probe() {
-        let mut state = MenuBarState { provider_updates: Default::default(),
-            settings: settings(MenuBarWindow::FiveHour), quota: Some(quota(&[("5-hour",20.0)])),
-            profiles: vec![], generation: 7 };
-        for mode in [crate::floating_usage::DisplayMode::Badge, crate::floating_usage::DisplayMode::Badge] {
-            let mut next = state.settings.clone(); next.floating_usage.mode = mode;
-            assert!(!state.update(next));
-            assert_eq!(state.generation,7); assert!(state.quota.is_some());
-            assert_eq!(state.settings.floating_usage.mode,mode);
-        }
-    }
 
     #[test]
     fn fresh_card_readings_do_not_discard_other_providers_from_an_inflight_probe() {

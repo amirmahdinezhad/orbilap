@@ -1,3 +1,1838 @@
+# Quiet reset hover and prefetched inventory
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native visual acceptance Review.
+
+Owner requested no hover background and ready reset data before opening.
+Reset balance hover/press now explicitly transparent,without shadow/scaling;
+focus ring remains. Added view-scoped useResetInventory to prefetch inventories
+when card quota confirms available credits,deduplicating prefetch/click/reopen.
+Cache scope includes workspace,account membership/connection and usage refresh;
+obsolete completions return null,failed reads retry rather than retain failure.
+Opening a credit-bearing sheet waits for ready data,then supplies initialData
+to BankedResetSection. Loaded content paints immediately with no mount/reopen
+reload/shimmer. Early click shares pending read;failure uses existing error toast.
+Refresh/use causes reread. Existing prepare/confirm/consume is unchanged and
+revalidates eligibility;no real credits consumed during QA. Cache stays in memory
+and does not persist inventory. Applied emil-design-eng/animate: remove pointer
+paint/loading flash,reuse modal motion. DESIGN updated.
+
+Checks: tsc --noEmit passed; final full Vitest540 tests/49 files passed;
+production build and whitespace passed. Tests cover deduplication,scope change/
+late result discard,failed prefetch retry,prefetched section immediate content,
+refresh generation reload,and actual App click/reopen with one inventory read
+and no Loading resets. Initial new hook test had a mock promise reused across
+calls; corrected fixture and final full run passed. Existing reset confirmation/
+consume tests pass. Browser fixture using actual hook/AccountSettings showed
+inventory on first open and reopen with zero skeleton nodes. CSSOM confirmed
+hover/press background transparent. Browser moved off5174. No credential/backend/
+Rust/dependency/version/publication changes. JS/CSS861,245→862,050 raw(+805),
+gzip244,033→244,330(+297).
+
+Dev restart passed: Vite HTTP200 on5174,served App contains loadResetInventory;
+native dev build0.49s,fresh target/debug/orbilap PID92183. Native WebKit connected
+before App touch for HMR. Opened existing dev only through its socket;latest dev
+left running. Native visual acceptance remains owner Review because CUA cannot
+safely attach existing debug PID. Owner check: DEV home,hover count has no fill;
+click ready reset count shows inventory immediately,reopen no shimmer;refresh
+updates inventory,opening never consumes a reset.
+
+Cleanup removed .tmp-ready-reset HTML/entry(1,493 logical/8,192 allocated bytes),
+no screenshot files saved,Vite replaced old dist. Recursive inventory found no
+file>=100MiB. Retained target5.4GiB current compiler cache,node_modules176MiB
+dependencies,dist1MiB frontend,release-artifacts28MiB published outputs,
+local-test-artifacts6.6MiB prior verified output. Existing retention-script
+enforcement remains open. Unrelated work preserved.
+
+# Open resets from home icon/count
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native visual acceptance Review.
+
+Owner requested clicking either reset icon or count on a home card to open its
+resets. Converted read-only count into one transparent accessible button with
+dialog semantics,busy disabled state,focus ring and explicit pointer focus for
+WebKit return-focus. Click calls account-specific navigation with resetsOnly;
+AccountSettings reuses its AppModal and BankedResetSection in a reset-only sheet
+without edit/remove/device controls. More options still shows ordinary account
+settings. Opening only reads inventory; consume/review/confirmation and account
+scope remain unchanged. Applied emil-design-eng/animate: preserve inline metadata
+appearance,reuse existing modal motion; DESIGN updated.
+
+Checks: tsc --noEmit passed; all537 Vitest tests/48 files passed; production build
+and whitespace passed. Updated count role assertions. Extended App integration
+coverage: click actual icon SVG,open Banked resets for the account,show available
+credit,omit rename/remove,consume never called,close restores balance focus,
+Enter reopens. Existing reset use/review tests pass. Synthetic actual
+AccountSettings reset-only fixture confirmed inventory+Use control,close return
+focus and keyboard reopening. No real reset redeemed or account modified.
+No new dependencies/Rust/security/backend changes. Bundle860,765→861,245 raw
+(+480),gzip243,869→244,033(+164).
+
+Dev restart passed: native build0.52s,fresh target/debug/orbilap PID89791,Vite
+HTTP200 on5174,served WorkspaceAccounts contains direct reset navigation.
+Native WebKit connected before source touch for HMR; existing dev opened only
+through its socket and left running. Native visual acceptance remains owner
+Review because CUA cannot safely attach existing debug PID. Owner check: DEV
+home reset icon/count opens correct inventory;close restores focus;opening
+never applies a reset;More options remains ordinary account settings.
+
+Cleanup removed .tmp-reset-open HTML/entry(1,427 logical/8,192 allocated bytes),
+browser moved off5174,no screenshots saved,Vite replaced old dist. Recursive
+inventory found no file>=100MiB. Retained target5.4GiB current compiler cache,
+node_modules176MiB dependencies,dist1MiB frontend,release-artifacts28MiB published
+outputs,local-test-artifacts6.6MiB prior verified output. Existing retention-script
+enforcement open;no version/install/publication;unrelated work preserved.
+
+# Match Grace period warning color
+
+2026-11-30 · Implemented; automated/synthetic live checks passed; native visual
+Review. Owner requested red Grace period text. It now inherits the payment
+warning time color, preserving regular weight/spacing and existing conditions.
+Applied emil-design-eng/animate: CSS color only; DESIGN updated.
+Typecheck,537 Vitest tests/48 files,production build and whitespace passed.
+Browser computed time/label colors matched in dark RGB243,163,163 and light
+RGB181,67,67. No new tests for reversible color-only edit. Bundle860,775→860,765
+raw(-10),gzip243,927→243,869(-58). No account/security/Rust/dependency changes.
+Dev restart passed; native build0.49s,fresh debug PID87928,Vite HTTP200,served CSS
+has inherit,native WebKit connected before home.css touch for HMR. Opened existing
+dev only via its socket; left dev running. Owner native check: grace label red
+beside time in both themes; CUA cannot safely attach existing debug PID.
+Cleanup removed .tmp-grace-color/index.html and directory(342 logical/4,096
+allocated bytes),no screenshots saved,Vite replaced old dist. Recursive inventory
+found no file>=100MiB. Retained target5.4GiB current compiler cache,
+node_modules176MiB dependencies,dist1MiB frontend,release-artifacts28MiB published
+outputs,local-test-artifacts6.6MiB prior verified output. Existing retention-script
+enforcement open; no version/install/publication. Unrelated work preserved.
+
+# Grace period text beside account time
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native visual acceptance Review.
+
+Owner explicitly chose Grace period text to the right of the time on home cards.
+SubscriptionExpiry now appends muted inline text with6px spacing for ChatGPT
+Plus only when billing confirms paymentRequired,a valid future grace deadline
+and no provider-confirmed expired access. Works with countdown/date preferences;
+removes label when deadline passes or payment is resolved. Unknown dates never
+infer grace or a seven-day duration. Preserved time datetime/full accessible
+payment warning and tooltip. Applied emil-design-eng / animate: static metadata,
+no new motion. DESIGN updated.
+
+Research context from preceding turn: official renewal help does not specify a
+universal Plus grace duration/name; no claim of official seven-day entitlement
+is made. User chose this UI label; detection uses existing provider billing
+metadata,not a local extension. Source:
+https://help.openai.com/en/articles/7242622-troubleshooting-chatgpt-plus-or-pro-renewal-payments
+No billing endpoint,credential,account state or access behavior changed.
+
+Checks: tsc --noEmit passed; full Vitest537 tests/48 files passed; production
+build and whitespace passed. Updated existing identity billing test to verify
+visible trailing Grace period during confirmed Plus grace and disappearance at
+deadline; renewal/unknown-date/date/countdown tests pass. Synthetic actual
+SubscriptionExpiry showed label on the same line to right of countdown with
+6px gap,accessible payment/grace text,and visible muted label in light theme.
+Browser moved off5174. JS/CSS860,466 →860,775 raw(+309),gzip243,847 →243,927(+80).
+
+Dev restart passed: Vite HTTP200 on5174,served source has account-grace-label;
+native dev build0.56s,fresh target/debug/orbilap PID86323. Native WebKit connection
+verified before SubscriptionExpiry touch for HMR. Opened existing dev only via
+its single-instance socket; latest native dev left running. Native visual
+acceptance remains owner Review because CUA cannot safely attach existing debug
+PID. Owner check: confirmed Plus grace account on DEV home,Grace period appears
+right of its time in both themes/time preferences,ordinary accounts unchanged.
+
+Cleanup: removed .tmp-grace-label HTML/entry(876 logical/8,192 allocated bytes),
+no screenshots saved. Vite replaced old dist. Recursive inventory found no file
+>=100MiB. Retained target5.4GiB current compiler/dependency cache per owner policy,
+node_modules176MiB dependencies,dist1MiB current frontend,release-artifacts28MiB
+published outputs,local-test-artifacts6.6MiB prior verified output. Existing
+retention-script enforcement remains open. No Rust/dependency/version/install/
+publication changes; unrelated work preserved.
+
+# Pipe between native menubar providers
+
+2026-11-30 · Implemented; native renderer/automated checks passed;
+visual acceptance Review.
+
+Owner requested a pipe between provider usage groups in the native menubar.
+Added provider-boundary detection and a centered | glyph with20px retina/10pt
+extra width between adjacent distinct known providers. No leading/trailing pipe,
+no separator between labels of the same provider. Shift subsequent text,
+provider marks,progress bars and reset tracks together. Plain-text fallback
+uses the same boundaries. Preserved template/accent tint,logo choices,tooltip
+and limit content. Applied emil-design-eng / animate: static native composition,
+no new motion. DESIGN updated.
+
+Checks: tsc --noEmit passed; all537 Vitest tests/48 files passed;
+cargo check --offline --locked passed; cargo test --offline --locked passed
+303 unit+8 integration tests,10 opt-in tests ignored. New native renderer test
+checks empty/single/same-provider/mixed fallback strings and all three metric
+styles: mixed-provider width adds exactly20px and alpha pixels prove the pipe
+is painted. Existing provider-mark/progress/timeline tests pass. Whitespace
+passed. Native dev watcher rebuilt successfully; final pnpm run dev:restart
+succeeded with native build0.15s,fresh target/debug/orbilap PID83232,Vite HTTP200
+on5174 and native WebKit connection. Existing dev opened through its own socket;
+latest dev left running. Native visual acceptance remains owner Review because
+CUA cannot safely attach existing debug PID without production launch risk.
+Owner check: DEV menubar with2+ providers shows one | at each provider boundary
+in numeric/progress/reset timeline modes and both menu-bar appearances.
+
+No frontend source/dependency/security/account changes; no production bundle
+or release was requested. Frontend bundle unchanged from previous verified build.
+Cleanup: no diagnostic media generated; removed empty synthetic integration
+home orbilap-it-userdata-82539 from system temp. Recursive project inventory found
+no file>=100MiB. Retained target5.4GiB current compiler/dependency cache per owner
+policy,node_modules176MiB dependencies,dist1MiB latest frontend,
+release-artifacts28MiB published outputs,local-test-artifacts6.6MiB prior verified
+local output. No superseded deliverable created. Retention-script enforcement
+remains open. No version/install/publication; unrelated work preserved.
+
+# Remove final Limit colors row bottom padding
+
+2026-11-30 · Implemented; automated/synthetic style checks passed;
+native visual acceptance Review.
+
+Owner supplied the missing screenshot and identified Limit colors as the row
+with excess bottom padding. Removed12px bottom padding from the final direct
+Menubar setting row; top12px,description/switch alignment and sheet bottom inset
+remain. Provider card/divider clearance remains unchanged. This resolves the
+previous unidentified padding request. Applied emil-design-eng / animate:
+static spacing only; DESIGN updated. No new tests for reversible CSS refinement.
+
+Checks: tsc --noEmit passed; all537 Vitest tests /48 files passed; pnpm build and
+whitespace passed. Real row markup/project styles fixture measured final row
+padding top12px/bottom0 in both themes; earlier row remained12px/12px.
+JS/CSS860,381 →860,466 raw(+85),gzip243,783 →243,847(+64). No dependency,Rust,
+account/credential behavior,installer/version/publication changes.
+
+Dev restart passed: Vite HTTP200 on5174,served source contains final-row rule;
+native dev build0.18s,fresh target/debug/orbilap PID81733. Native WebKit connection
+verified before surfaces.css touch for HMR. Opened existing dev only through
+its own single-instance socket; latest dev left running. Native visual
+acceptance remains owner Review because CUA cannot safely attach debug PID.
+Owner check: DEV Settings→Menubar→Limit colors,bottom whitespace reduced in
+both themes with switch/help unchanged.
+
+Cleanup: removed .tmp-final-row HTML/entry(924 logical/8,192 allocated bytes),
+browser moved off5174,no saved screenshots. Vite replaced old dist. Recursive
+inventory found no file>=100MiB. Retained target5.4GiB current compiler/dependency
+cache per owner policy,node_modules176MiB dependencies,dist1MiB current frontend,
+release-artifacts28MiB published outputs,local-test-artifacts6.6MiB prior verified
+local output. Existing retention-script enforcement remains open; unrelated work
+preserved.
+
+# Separate Claude & GPT badge row
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native visual acceptance Review.
+
+Owner requested placing Claude & GPT badges on the next line. Inserted a
+noninteractive aria-hidden flex break before the first Claude & GPT choice when
+another model precedes it. Both period choices stay in the same Radix multiple
+group and DOM/keyboard order. No leading blank row for a Claude-only group;
+natural wrapping remains for narrow widths. Antigravity shimmer mirrors the
+same break. Preserved24px faces,32px targets,8px visible gaps,full accessible
+labels,selected state/provider writes and no hover/press paint. Applied
+emil-design-eng / animate: static layout only; DESIGN updated. No new tests for
+this reversible layout refinement.
+
+Checks: tsc --noEmit passed; all537 Vitest tests /48 files passed; production
+build and whitespace passed. Actual UsageLimitChoices fixture in430px container
+measured Gemini y328/328,Claude & GPT y360/360 in both themes,zero overflow.
+ArrowRight from Gemini Weekly moved focus to Claude & GPT5-hour across the
+break. Browser moved off5174. JS/CSS860,030 →860,381 raw(+351),gzip243,726
+→243,783(+57). No new dependency/Rust/account/version/publication changes.
+
+Dev restart passed: Vite HTTP200 on5174,served source has limit-row-break;
+native dev build0.17s,fresh target/debug/orbilap PID80068. Native WebKit connection
+preceded touching UsageDisplayControls for HMR. Opened only existing dev through
+its single-instance socket; latest dev left running. Native visual acceptance
+remains owner Review because CUA cannot safely attach existing debug PID.
+Owner check: DEV Settings→Menubar,Claude & GPT starts on row2 after Gemini,
+keyboard navigation/selection and reduced-motion unchanged.
+
+Cleanup: removed .tmp-limit-rows HTML/entry(904 logical/8,192 allocated bytes),
+no saved screenshots; Vite replaced old dist. Recursive project inventory found
+no file>=100MiB. Retained target5.4GiB current compiler/dependency cache per owner
+policy,node_modules176MiB dependencies,dist1MiB current frontend,
+release-artifacts28MiB published outputs,local-test-artifacts6.6MiB prior verified
+local output. Existing retention-script enforcement remains open; unrelated work
+preserved.
+
+# Keep green only on Active badge
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native visual acceptance Review.
+
+Owner clarified that active home card button backgrounds should be normal and
+only Active badge should retain the status treatment. Removed active-only
+background/ink rules for action buttons, plan badges and monograms. Scoped green
+identity tokens to Active label alone, preserving its dot; ordinary neutral card
+material, circular buttons, focus/hover/disabled/busy semantics and disconnected
+warning remain. Workspace picker current-card unchanged. Applied emil-design-eng
+/ animate: static style scoping, no new motion. DESIGN updated. Prior missing
+screenshot padding request remains unmodified pending section identification.
+
+Checks: tsc --noEmit passed; all537 Vitest tests /48 files passed; pnpm build and
+whitespace passed. Actual AccountIdentity/Button fixture with project styles
+compared active/inactive action controls, monogram and plan badge background+ink
+in both themes; all matched. Active badge retained green fill/ink. No new tests
+for this reversible CSS-only refinement. Production JS/CSS860,584 →860,030 raw
+(-554), gzip243,755 →243,726(-29). No dependency/Rust/account behavior changes.
+
+Dev restart passed: Vite HTTP200 on5174, served CSS has Active-only rule; native
+dev build0.15s and fresh target/debug/orbilap PID78529. Native WebKit connection
+preceded orbilap.css touch for HMR. Existing dev opened through its own
+single-instance socket, with no production launch; latest dev left running.
+Native visual acceptance remains owner Review because CUA cannot safely attach
+existing debug PID. Owner check: DEV home, compare active/inactive buttons,
+monogram and plan badges in both themes; only Active label should be green.
+
+Cleanup: removed .tmp-active-badge-only HTML/entry(1,218 logical/8,192 allocated
+bytes); browser moved off5174, no saved screenshots. Vite replaced old dist.
+Recursive project inventory found no file>=100MiB. Retained target5.4GiB current
+compiler/dependency cache per owner policy,node_modules176MiB dependencies,
+dist1MiB current frontend,release-artifacts28MiB published outputs,
+local-test-artifacts6.6MiB prior verified local output. Existing retention-script
+enforcement remains open. No installer/version/publication; unrelated work
+preserved.
+
+# Neutral active home account cards
+
+2026-11-30 · Implemented; automated/synthetic style checks passed;
+native visual acceptance Review.
+
+Owner requested removing the green background from active first-page cards.
+Home active account cards now share the regular card fill/shadow in both themes;
+removed their full green surface and green inset ring. Small Active label/dot,
+monogram/plan treatment, disconnected warning edge and switching semantics remain.
+Workspace picker current-card green treatment is preserved outside this scope.
+Applied emil-design-eng / animate: static material refinement, no motion changes.
+DESIGN updated; no new test for reversible CSS-only change.
+
+Checks: tsc --noEmit passed; all537 Vitest tests /48 files passed; pnpm build and
+whitespace passed. Browser fixture using actual home/surface/Orbilap styles
+measured active/inactive fill+shadow equal: dark RGB28 and same panel shadow;
+light RGB255 and same panel shadow. Small active status stayed green; disconnect
+warning ring remained; picker current-card still green. No app settings changed.
+Production JS/CSS860,342 →860,584 raw(+242), gzip243,770 →243,755(-15).
+
+Dev restart passed: Vite HTTP200 on5174, served CSS has neutral active-card rule,
+native dev build0.15s and fresh target/debug/orbilap PID76992. Native WebKit
+connection verified before touching orbilap.css for HMR. Opened existing dev
+through its single-instance socket only; left latest native dev running.
+Native visual acceptance remains owner Review because CUA cannot safely attach
+existing debug PID without possible production launch. Owner check: DEV home
+active/inactive card backgrounds match in both themes; Active label remains.
+No Rust/dependency/account behavior, installer/version/publication changes.
+
+Cleanup: removed .tmp-neutral-home HTML/entry(894 logical/8,192 allocated bytes),
+browser moved off5174, no saved screenshots. Vite replaced old dist. Recursive
+project inventory found no file>=100MiB. Retained target5.4GiB current compiler/
+dependency cache per owner policy,node_modules176MiB active dependencies,
+dist1MiB latest frontend,release-artifacts28MiB published outputs,
+local-test-artifacts6.6MiB prior verified local output. Existing retention-script
+enforcement remains open. Unrelated work preserved.
+
+# Short generic Gemini badges
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native tray-width acceptance Review.
+
+Owner requested removing Gemini text so limit badges fit more compactly on one
+line. Generic Gemini badges now visually show only5h/1w. Named model variants
+and Claude & GPT remain distinct. Full accessible account/model/period names,
+stored selection keys and behavior remain. Corresponding generic shimmer faces
+now48px instead of76/78px. Applied emil-design-eng / animate: text and placeholder
+width only; no new motion or style. DESIGN updated. Existing wrapping remains
+for narrower card bodies rather than creating horizontal overflow; fitting all
+four choices at the owner's actual tray width remains a native acceptance check.
+
+Verification: tsc --noEmit passed; all537 Vitest tests /48 files passed; production
+build and whitespace passed. Synthetic actual UsageLimitChoices in430px container
+returned visible5h,1w,Claude & GPT5h,Claude & GPT1w on the same y coordinate,
+without overflow, while full Gemini accessible names remained. This direct group
+fixture does not prove the narrower native card-body line layout. No new test
+for reversible copy refinement. JS/CSS860,328 →860,342 raw(+14), gzip243,712
+→243,770(+58). No Rust/dependency/account/version/publication changes.
+
+Dev restart passed: Vite HTTP200 on5174; served source includes Gemini visual
+omission; native dev build0.16s and fresh debug PID75727. Native WebKit connection
+verified before touching UsageDisplayControls for HMR. Opened existing dev only
+through its single-instance socket; latest dev left running. Native visual
+acceptance remains owner Review because CUA cannot safely attach the existing
+debug PID without possible production launch. Owner check: DEV Settings→Menubar,
+Gemini badges show only5h/1w; inspect actual card wrapping and keyboard focus.
+
+Cleanup: removed .tmp-short-gemini HTML/entry(708 logical/8,192 allocated bytes),
+no saved screenshots. Vite replaced old dist. Recursive project inventory found
+no file>=100MiB. Retained target5.4GiB current compiler/dependency cache per owner
+policy,node_modules176MiB active dependencies,dist1MiB current frontend,
+release-artifacts28MiB published output,local-test-artifacts6.6MiB prior verified
+local output. Existing retention-script enforcement remains open; unrelated work
+preserved.
+
+# Quiet badge edges and shimmer loading
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native visual acceptance Review.
+
+Owner found selected badge border exaggerated and requested shimmer instead
+of loading. Removed selected badge inset ring/drop shadow, retained segmented
+sheen/fill and pill shape. Halved unselected shared border opacity. Existing
+segmented controls keep their original shadow/ring. Replaced ProviderLimits
+visible spinner/copy with shared Skeleton shimmer variant in badge geometry:
+two48px faces for Codex/Claude, four model-sized faces for Antigravity,24px high
+inside32px targets. Card/provider mark stay visible. Loading text remains
+screen-reader-only, status has aria-busy; success/failure removes placeholders.
+Shimmer is1.8s linear transform on a faint overlay; reduced-motion and keyboard
+modality are static. Applied emil-design-eng / animate: loading state indication,
+no added entry/selection motion or hover/press paint. DESIGN/usage docs updated.
+
+Checks: tsc --noEmit passed; all537 Vitest tests /48 files passed; pnpm build and
+whitespace passed. Existing three-provider failure tests now check busy status,
+2/4 shimmer faces, hidden status copy, no loading ring and restored choices after
+failure. Synthetic actual WorkspaceMenuBar/styles in both themes at360px showed
+six24px skeleton faces, no card overflow, static keyboard variant, all skeletons
+removed after resolve. Selected computed box-shadow none/border transparent;
+unselected border alpha0.5 in both themes. Reduced-motion disabling verified
+in CSS (not through OS preference changes). Browser moved off5174.
+Production JS/CSS858,812 →860,328 raw bytes(+1,516), gzip243,008 →243,712(+704).
+No new dependency, Rust, credential/account behavior, installer/version/publication.
+
+Dev restart passed: Vite HTTP200 on5174, served source contains shimmer group,
+native dev build0.18s, fresh target/debug/orbilap PID71497. Native WebKit connection
+established before touching WorkspaceMenuBar for HMR. Opened only the existing
+dev via its own single-instance socket; latest dev left running. Native visual
+acceptance remains owner Review because CUA cannot safely attach debug PID
+without possible production launch. Owner check: DEV Settings →Menubar, observe
+pending shimmer and loaded quiet badges in both themes/reduced-motion.
+
+Cleanup: deleted .tmp-limit-shimmer HTML/entry(1,844 logical/8,192 allocated bytes),
+no screenshot files saved. Vite replaced old dist. Recursive project inventory
+found no file>=100MiB. Retained target5.4GiB current compiler/dependency cache,
+node_modules176MiB active dependencies,dist1MiB latest frontend,
+release-artifacts28MiB published outputs,local-test-artifacts6.6MiB prior verified
+local output. Existing retention-script enforcement remains open. Unrelated work
+preserved.
+
+# App-style limit badges and divider clearance
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native visual acceptance Review.
+
+Owner requested matching the app badge style/rounding, wider minimum badges,
+and margin between cards and the following divider. Badge faces now use pill
+rounding and 48px minimum width (was32px), with10px horizontal padding. Retained
+24px face height,32px desktop targets and8px equal face gaps. Selected badge
+faces share the existing segmented control's sheen, fill, shadow and subtle
+inset edge through one CSS rule in orbilap.css. Unselected quiet outline/muted
+ink and no hover/press background/scaling remain. Provider list has16px bottom
+padding before its following divider. Applied emil-design-eng / animate:
+shared static design tokens, no new motion. DESIGN updated. No new tests for
+this reversible CSS-only change; existing behavior tests preserved.
+
+Checks: tsc --noEmit passed; all537 Vitest tests /48 files passed; production
+build and whitespace passed. Synthetic real WorkspaceMenuBar/styles at360px in
+both themes measured48px short-period faces,24px heights,pill rounding,16px gap
+to divider and no card overflow. Selected dark faces computed the app's existing
+segmented sheen/shadow. Browser moved off5174. Production JS/CSS858,731 →858,812
+raw bytes(+81), gzip242,972 →243,008(+36). No dependencies, Rust, credentials,
+account behavior, version, installer or publication changes.
+
+Dev restart passed: Vite HTTP200 on5174; served CSS includes wider badge rule;
+native dev build0.18s, fresh target/debug/orbilap PID68740. Established native
+WebKit connection preceded surfaces.css touch for HMR. Opened only existing dev
+via its own single-instance socket; left latest dev running. Native visual
+acceptance remains owner Review because CUA cannot safely attach existing debug
+PID without possible production launch. Owner check: DEV Settings →Menubar,
+compare badge material/rounding to app controls, wider5h/1w and clearance above
+Limit colors divider in both themes; focus/reduced-motion remain static.
+
+Cleanup: removed .tmp-badge-material HTML/entry(1,631 logical/8,192 allocated
+bytes), no saved screenshots. Vite replaced old dist. Recursive project inventory
+found no file>=100MiB. Retained target5.4GiB current compiler/dependency cache per
+owner policy, node_modules176MiB dependencies, dist1MiB current frontend,
+release-artifacts28MiB published outputs, local-test-artifacts6.6MiB prior verified
+local output. Existing retention-script enforcement remains open. Unrelated work
+preserved.
+
+# Static icon and limit cards
+
+2026-11-30 · Implemented; automated/synthetic live checks passed;
+native visual acceptance Review.
+
+Owner requested removing the accordion and provider names. Replaced disclosure
+headers/summaries with shared SettingsCard: always-visible home inset group,
+20px icon rail, 12px padding/gap and wrapping selectable 24px badges. No provider
+or account name, arrow, disclosure trigger or repeated summary is rendered.
+Provider identity remains in accessible group labels; missing-account/error/
+loading/empty states are retained. All active member limits now read on entering
+Menubar; local state persists through selection/busy rerenders. Workspace/account
+keys still reset data on identity changes. Removed superseded summary quota
+cache/callback and disclosure state from WorkspaceMenuBar. Preserved first/last
+limit provider activation, saved keys, plan defaults, busy guards, Radix choice
+keyboard semantics, static pointer material and 8px face gaps. Applied
+emil-design-eng / animate: static layout, no reveal motion for these cards.
+DESIGN and usage preferences updated.
+
+Verification: tsc --noEmit passed; full Vitest 537 tests /48 files passed;
+pnpm build and whitespace passed. Updated disclosure tests to verify all cards
+and limits simultaneously, no titles/triggers, one read per provider and no save
+on render/rerender; retained activation, busy, account-change and failure tests.
+Initial runs caught superseded disclosure assertions; final full run passed.
+Synthetic actual WorkspaceMenuBar/styles at360px in both themes: two cards
+56px/88px natural heights, no horizontal overflow or arrows, 24px badges.
+Visible content is icon + limit choices; click selects a limit directly, keyboard
+arrow focus works. Detected and corrected a CSS name collision with the existing
+modal settings-card by using ui-settings-card before final checks.
+Production JS/CSS 861,325 →858,731 raw bytes (-2,594), gzip244,016 →242,972 (-1,044).
+No dependency, Rust, credential, version, installer or publication changes.
+
+Dev restart passed: native dev build0.16s, fresh target/debug/orbilap PID66305,
+Vite HTTP200 on5174, served source includes SettingsCard. Native WebKit connection
+verified before touching WorkspaceMenuBar for HMR. Opened only the existing dev
+process through its own single-instance socket; latest dev left running.
+Native visual acceptance remains owner Review because CUA cannot safely bind
+the debug PID without possible production launch. Owner check: DEV Settings →
+Menubar, both provider cards directly show icon/choices, no titles or arrows;
+choose/remove limits with pointer and keyboard in both themes/reduced motion.
+
+Cleanup: removed .tmp-static-limits HTML/entry (1,700 logical /8,192 allocated
+bytes); browser moved off5174, no screenshots saved. Vite replaced old dist.
+Recursive inventory found no file >=100MiB. Retained target5.4GiB current compiler
+cache per owner policy, node_modules176MiB dependencies, dist1MiB current frontend,
+release-artifacts28MiB published outputs, local-test-artifacts6.6MiB last verified
+local output. Existing retention-script enforcement remains open; unrelated work
+preserved.
+
+# Unified compact badges in both disclosure states
+
+2026-11-30 · Implemented; synthetic live checks passed; native visual Review.
+
+Owner requested much shorter limit badges and matching presentation in open
+and closed cards. Shared Badge now owns the same 24px face in both summary
+and editable choices (previous expanded face 36px), with 6px radius, 11px type
+and 2px/6px padding. Shared LimitBadgeLabel renders model plus semibold short
+period in both places without a dot. Selected editable badges match summary
+neutral fill/text; unselected badges retain quiet border/muted ink. Desktop
+button targets are 32px with 4px transparent vertical padding; visible gaps
+remain 8px in both axes. DESIGN records this compact variant superseding the
+previous larger target/pill. Applied emil-design-eng / animate: shared static
+composition, no new animation; existing reveal/focus/pointer rules preserved.
+Account names remain absent and cached provider detail behavior remains.
+
+Browser QA used actual WorkspaceMenuBar/styles at 360px with synthetic data.
+Measured selected/summary dark styles identical: 24px height, 70.73px width,
+11px font, 15.4px line, 2px/6px padding, 6px radius, RGB48 fill/RGB242 ink.
+Light state matched at 24px, RGB206 fill/RGB36 ink. All editable targets=32px,
+no overflow, row and column face gaps=8px. Click changed selected state and
+ArrowRight/Space changed the adjacent choice; reopening retained data. Full
+accessible names remain. Browser moved off 5174. Native visual acceptance of
+these badges remains owner Review because CUA cannot safely attach the existing
+debug PID without possible production launch. Owner check: DEV Settings →
+Menubar, compare selected badges open/closed, both themes, focus/reduced motion.
+
+Typecheck passed; final full Vitest passed all539 tests /48 files. A prior
+run was interrupted by dev restart; the final rerun completed normally.
+Production build completed and unchanged-output verification passed. JS/CSS 861,486 → 861,325 raw bytes (-161), gzip 243,938 → 244,016 (+78).
+Dev restart passed; Vite HTTP200 on5174, native dev build finished in0.48s,
+fresh target/debug/orbilap PID63966. Served CSS/JS contain compact badge and
+shared label; native WebKit connection preceded surfaces.css touch and fresh
+HMR at00:15:32. Opened only the existing dev process via its own single-instance
+socket. Latest dev left running. No Rust/dependency/credential behavior change.
+
+Cleanup: removed .tmp-unified-badges HTML/entry (1,614 logical /8,192 allocated
+bytes); no saved screenshots. Vite replaced old dist assets. Recursive inventory
+found no file >=100MiB. Retained target5.4GiB current compiler/dependency cache,
+node_modules176MiB active dependencies, dist1MiB latest frontend,
+release-artifacts28MiB published output and local-test-artifacts6.6MiB prior
+verified local output. Retention-script enforcement remains open. No installer,
+version or publication; unrelated work preserved.
+
+# Denser limit chips and provider headers
+
+2026-11-30 · Implemented; automated and synthetic live checks passed;
+native visual acceptance Review.
+
+Owner requested smaller chip gaps and no account names in Providers & limits.
+Removed the active-account subtitle from these headers; retained the no-active
+account explanation and existing active account resolution/accessible option
+names. Reduced visible horizontal and vertical gaps from 12px to 8px. Faces
+are 36px high inside 44px targets with 4px vertical padding; no added row gap.
+Applied emil-design-eng / animate: static spacing/copy, unchanged hover/press
+material, focus, cached provider details and existing reveal motion. DESIGN and
+usage preferences updated.
+
+Checks: tsc --noEmit passed; all 539 Vitest tests / 48 files passed on final
+source; pnpm build and whitespace check passed. Updated existing account-switch
+coverage to assert the actual accessible limit choices use the switched account,
+and provider component tests assert account subtitles are absent. The first
+full run failed the superseded App subtitle assertion; final full rerun passed.
+Synthetic actual WorkspaceMenuBar/styles at 360px in both themes measured 8px
+horizontal and vertical face gaps, 36px faces / 44px targets, zero account
+subtitles and no group overflow. Collapsing/reopening preserved choices without
+loading. Production JS/CSS 861,699 → 861,486 raw bytes (-213), gzip
+244,009 → 243,938 (-71). No new dependency or Rust/account behavior changes.
+
+Dev restart passed: Vite HTTP 200 on 5174, served CSS has gap: 0 8px and served
+provider source has no active.name subtitle. Native dev build passed in 0.56s,
+fresh debug PID 59507; established native WebKit connection verified before
+touching surfaces.css for HMR. Opened the existing development panel through
+its own single-instance socket, with no production launch. Latest dev left
+running. Native visual acceptance of this change remains owner Review; CUA
+cannot safely bind the existing debug PID. Owner check: DEV Settings → Menubar,
+verify provider title + limits without account name, tighter equal gaps in both
+themes, selection and keyboard focus.
+
+Cleanup: removed .tmp-provider-density HTML/entry (1,484 logical / 8,192 allocated
+bytes); browser moved off 5174, no screenshots saved. Vite replaced superseded
+dist output. Recursive project inventory found no file >=100 MiB. Retained
+src-tauri/target 5.4 GiB current compiler/dependency cache per owner policy,
+node_modules 176 MiB dependencies, dist 1 MiB latest frontend, release-artifacts
+28 MiB published outputs, local-test-artifacts 6.6 MiB last verified local output.
+Existing retention-script enforcement remains open. No installer, version or
+publication; unrelated work preserved.
+
+# Restore local dev tray visibility
+
+2026-11-30 · Done; owner confirmed DEV/usage is visible.
+
+Owner reported no menu-bar icon after local launch. Existing debug PID 54082
+was alive, with Vite/native WebKit connected. Its recorded tray rectangle was
+2252,0 / 1380×66 on the 3024px-wide built-in display, extending off screen.
+Opened only the existing development process through its verified single-instance
+Unix socket; no production app or Launch Services target was used. Temporary
+native diagnostics confirmed tray creation and OS visibility. A fresh native
+run restored a normal 237pt button / 189pt image (474 physical-pixel tray width)
+and the owner explicitly confirmed that DEV/usage was visible. The underlying
+cause of the transient oversized rectangle was not established; no speculative
+renderer or saved preference change was made. Removed temporary instrumentation.
+
+Final source restarted with pnpm run dev:restart; native dev build passed in
+0.17s, fresh debug PID 56580, Vite HTTP 200 on 5174 and native WebKit connection.
+Reopened the existing final-source dev panel through its own socket. Latest
+native dev left running. No permanent runtime code change or new deliverable.
+Typecheck passed; all 539 Vitest tests / 48 files passed; cargo check --offline
+--locked passed. Full locked Rust rerun passed: 302 unit + 8 integration, 10
+opt-in tests ignored. Initial Rust run was interrupted by dev restart; rerun
+completed normally. Whitespace check passed. Credentials and saved presentation
+preferences were preserved; no version, installation or release action.
+
+Cleanup: deleted .tmp-tray-diagnostic/process.sample and its directory
+(347,987 logical / 348,160 allocated bytes). Removed twelve identified synthetic
+Rust test directories in the system temporary directory after tests finished:
+orbilap-settings-56050, orbilap-settings-legacy-56050,
+orbilap-it-userdata-56784, orbilap-account-prefs-578ffc51-13f0-410f-b167-c891364e9ba2,
+orbilap-renew-6c90c5e4-0fb9-454f-90ce-b608cfbec296 and seven orbilap-profiles UUID
+fixtures (b7da7a81, 793dd463, cf26dbf0, 61da7b31, aec9b80d, 20dffe09, 98c8f95e).
+These reclaimed 10,575 logical / 114,688 allocated bytes; no real account homes
+were removed. Project inventory found no file >=100 MiB. Retained target 5.4 GiB
+current compiler/dependency cache per owner policy, dist 1 MiB latest frontend,
+node_modules 176 MiB active dependencies, release-artifacts 28 MiB published
+outputs, local-test-artifacts 6.6 MiB last verified local output. Existing test
+artifact retention-script enforcement remains open. Unrelated work preserved.
+
+# Owner-requested local run
+
+2026-11-29 · Done. Ran pnpm run dev:restart. Vite HTTP 200 on port 5174;
+native dev build succeeded in 0.50s and fresh target/debug/orbilap PID 54082
+has an established native WebKit connection. Left independent dev running.
+No source change or new deliverable; no tests rerun for process restart.
+Housekeeping inventory found no file >=100 MiB and no task artifact to remove.
+Retained target 5.3 GiB current compiler cache, dist 1 MiB current frontend,
+local-test-artifacts 6.6 MiB prior verified output and release-artifacts 28 MiB
+published outputs for their existing purposes. No cleanup required.
+
+# Equal horizontal and vertical limit-chip gaps
+
+2026-11-29 · Implemented; automated and synthetic live checks passed;
+native visual acceptance Review.
+
+Owner requested equal gaps in the supplied expanded-provider screenshot.
+Visible faces previously had 6px horizontal spacing but 12px vertical spacing
+from the transparent click targets. Shared chip group now has 12px column gap;
+explicit 6px vertical target padding retains 32px faces / 44px targets and
+provides the same 12px visible row gap without extra row spacing. Applied
+emil-design-eng / animate: spacing only, no motion or pointer-material changes.
+DESIGN documents the rule. No new test for a reversible CSS-only adjustment.
+
+Verification: tsc --noEmit passed; all 539 Vitest tests / 48 files passed;
+pnpm build and git diff --check passed. Synthetic actual UsageLimitChoices
+browser fixture measured horizontal=12px and vertical=12px in dark and light,
+all four targets=44px and no group overflow at 360px. Browser moved off 5174.
+Production JS/CSS 861,698 → 861,699 raw bytes (+1), gzip 243,986 → 244,009 (+23).
+Dev restart passed; Vite HTTP 200, served CSS contains gap: 0 12px; native dev
+build succeeded in 0.47s, fresh debug PID 49539. Native WebKit connection
+established before touching surfaces.css for HMR. Latest native app left running.
+Native visual acceptance remains owner Review; CUA cannot safely attach the
+existing debug PID without possible production launch. Owner check: DEV Settings
+→ Menubar → expanded Antigravity, both themes, equal chip gaps after wrapping.
+
+Cleanup: removed .tmp-chip-gap HTML/entry (987 logical / 8,192 allocated bytes);
+no screenshot files saved. Vite replaced old dist assets. Recursive project
+inventory found no file >=100 MiB. Retained current src-tauri/target 5.3 GiB
+compiler/dependency cache per owner policy, node_modules 176 MiB dependencies,
+dist 1 MiB latest frontend, release-artifacts 28 MiB published outputs and
+local-test-artifacts 6.6 MiB last verified local output. Existing retention-script
+enforcement remains open. No new installer, version, publication, dependency,
+Rust, security or account behavior changes; unrelated work preserved.
+
+# Retain provider limits across accordion toggles
+
+2026-11-29 · Implemented; automated and synthetic live checks passed;
+native visual acceptance Review.
+
+Owner reported repeated loading when opening/closing Providers & limits.
+Cause: SettingsReveal removed its outgoing content after collapse, unmounting
+ProviderLimits and losing quota state; reopening issued a new read. Added
+opt-in keepMounted to the shared reveal/disclosure and enabled it for provider
+cards only. Content mounts lazily on first expansion, then remains current,
+inert and aria-hidden when closed. Loaded results and pending reads survive
+collapse; account/workspace keys still remount the limits for a changed identity.
+Leaving Menubar releases the content. No global cache, persistent data or polling
+change. Other disclosures retain their existing unmount behavior. Applied
+emil-design-eng / animate: remove loading flicker while preserving existing
+200ms reveal, keyboard/reduced-motion and static pointer material. DESIGN and
+usage docs updated.
+
+Verification: tsc --noEmit passed; full Vitest 539 tests / 48 files passed;
+frontend production build and git diff --check passed. Added regressions for
+Codex/Claude/Antigravity: close during pending read, finish hidden, reopen twice,
+keep selected state, no loading/refetch/save; shared reveal test advances beyond
+full collapse and proves lazy mount, node preservation, updated props, inert
+and aria-hidden. Existing account-change, failure, busy and activation tests pass.
+Production JS/CSS 861,608 → 861,698 raw bytes (+90), gzip 243,936 → 243,986 (+50).
+
+Synthetic browser used actual WorkspaceMenuBar/styles with disposable quota
+responses. Initial load appeared once. Codex reopened with two options and no
+loading; switching to Antigravity loaded it once, returning to either provider
+retained options with zero loading nodes. Closed content remained in DOM and
+inert but absent from accessibility tree. Browser moved to about:blank, fixture
+removed. No style/theme/motion changes; native visual acceptance in both themes
+remains owner Review because CUA cannot safely attach the existing debug PID
+without possible production launch. Owner check: DEV Settings → Menubar, open,
+close and switch providers repeatedly after initial load; limits should appear
+immediately and collapsed choices must not receive keyboard focus.
+
+Dev restart passed: Vite HTTP 200 on 5174, native dev build succeeded in 0.50s,
+fresh target/debug/orbilap PID 44423. Served source includes keepMounted;
+established native WebKit connection verified before touching WorkspaceMenuBar
+for a fresh HMR update. Latest native dev app left running.
+
+Cleanup: removed .tmp-disclosure-check HTML/entry (1,784 logical / 8,192 allocated
+bytes), no saved screenshots; Vite replaced superseded dist assets. Full project
+inventory found no file >=100 MiB. Retained src-tauri/target 5.3 GiB current
+compiler/dependency cache per owner policy, node_modules 176 MiB active
+dependencies, dist 1 MiB latest frontend, release-artifacts 28 MiB published
+outputs, local-test-artifacts 6.6 MiB previous verified local output. Existing
+retention-script enforcement remains open. No installer, version, publication,
+Rust, credentials, security or dependency changes. Unrelated work preserved.
+
+# Compact limit chip refinement
+
+2026-11-29 · Implemented; automated/synthetic browser checks passed;
+native visual acceptance Review.
+
+Owner requested further polish of Providers & limits. Applied emil-design-eng
+and animate to the existing home-token surface: replace stretched nested
+choice cards with content-sized pill faces, muted model text and semibold
+tabular 5h / 1w periods. Removed repeated dot separator. Equal 12px body side
+insets use available tray width. Visible faces are 32px high inside 44px
+button targets. Unselected faces are transparent with a quiet border; selected
+faces use home action fill/primary ink. Hover/press adds no background, paint
+layer or scaling. Focus outlines the visible face. Existing Radix multiple
+selection, full accessible names, stored keys, provider writes, busy locks
+and reversible accordion motion remain. DESIGN and usage docs updated.
+
+Verification: pnpm exec tsc --noEmit passed; pnpm exec vitest run passed all
+535 tests / 48 files; pnpm build passed; git diff --check passed. Comparable
+production JS/CSS 860,889 → 861,608 raw bytes (+719), gzip 243,800 → 243,936
+(+136). No new dependency or Rust/security/account behavior change.
+
+Synthetic browser QA used actual WorkspaceMenuBar/styles at 360×700 in both
+themes. Choices wrap to two rows with full model names; scroller clientWidth
+and scrollWidth both 294px. Measured 44px targets / 32px faces. Selected and
+unselected states remain distinct; clicking, ArrowRight focus and Space
+selection worked. Preview moved off 5174 before native HMR verification.
+Dev restart succeeded; native dev build finished in 0.60s, fresh debug PID
+42108 at src-tauri/target/debug/orbilap, Vite HTTP 200 and served source has
+both model/period spans. Established native WebKit connection preceded touch
+of src/surfaces.css; fresh hmr update logged at 23:39:44. Latest dev app left
+running. Native visual acceptance remains owner Review: automation cannot
+safely bind existing debug PID without possible production launch. Owner check:
+open DEV Settings → Menubar, expand providers and inspect compact chips in
+both themes, focus and reduced motion.
+
+Cleanup: removed .tmp-chip-refine (2,136 logical / 8,192 allocated bytes);
+Vite replaced previous dist assets in place. Recursive inventory found no file
+>=100 MiB. Retained current src-tauri/target 5.3 GiB compiler/dependency cache
+per owner policy, node_modules 176 MiB active dependencies, dist 1 MiB current
+frontend, release-artifacts 28 MiB published deliverables, local-test-artifacts
+6.6 MiB last verified local output. No new package, version or publication.
+Existing retention-script enforcement remains open; unrelated work preserved.
+
+# Compact limit period labels
+
+2026-11-29 · Implemented; automated/live checks passed; native visual Review.
+
+Owner requested 5h / 1w. Added shared compact visual period formatter and applied
+to selectable badges and collapsed selected-limit badges; Monthly uses 1mo.
+Preserved full accessible names/descriptions, model names, stored keys, selection
+writes and existing styles/motion. Applied emil-design-eng / animate: text-only.
+DESIGN updated. Browser fixture of actual UsageLimitChoices returned visible
+button texts [5h, 1w] while accessibility retained 5-hour / Weekly. Removed fixture
+and moved browser off 5174. No new test needed for this reversible copy change.
+
+Typecheck passed; all 535 Vitest tests / 48 files passed; frontend build passed.
+JS/CSS 860,741 → 860,889 raw bytes; gzip 243,777 → 243,800 (+23 gzip).
+Dev restart passed; Vite HTTP 200; served formatter contains compact labels.
+Fresh native build/process and established WebKit connection verified, then
+UsageDisplayControls touched for HMR evidence. Latest native dev left running.
+Actual native visual check remains owner Review; CUA cannot safely bind existing
+PID without possible launch. Owner check: DEV Menubar badges show 5h / 1w.
+
+Cleanup: removed .tmp-short-limits HTML/entry (653 logical / 8,192 allocated
+bytes); Vite replaced old dist assets in place. Recursive inventory found no
+file >=100 MiB. Retained current compiler cache src-tauri/target 5.3 GiB per owner
+policy, node_modules 176 MiB active dependencies, dist 1 MiB verified frontend,
+release-artifacts 28 MiB published deliverables and local-test-artifacts 6.6 MiB
+last verified output. Existing retention-script enforcement remains open.
+No installer/version/publication, Rust/security/account behavior or dependency
+changes. Whitespace passed; unrelated work preserved.
+
+# Selectable limit badge cards
+
+2026-11-29 · Implemented; automated/synthetic browser checks passed;
+native visual acceptance Review.
+
+Owner requested all limit options as badge cards without separate titles or
+checkbox marks. Expanded provider cards now contain one two-column grid of
+self-contained model/period badges (Gemini · 5-hour, Claude & GPT · Weekly;
+Codex 5-hour / Weekly). Removed model titles, period headers, matrix logic/CSS
+and visible checkboxes. Shared SelectableBadge in UI layer reuses the approved
+Radix ToggleGroup multiple primitive with aria-pressed, arrow-key focus and
+Enter/Space activation. Minimum 44px targets, equal row heights and wrapping
+labels fit tray width. Selected badges use home action fill / primary ink;
+unselected use neutral material/edge. State changes only on selection: no
+additional hover/press fill, pseudo paint or scaling. Provider card material,
+local single-open accordion, collapsed summary, busy locks and first/last limit
+provider writes remain. Applied emil-design-eng / animate: static choice
+composition, existing reveal motion retained. DESIGN and usage docs updated.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Row/column titles and checkbox controls | Self-contained selectable badges | Owner requested badge-only selection |
+| Checkbox mark indicates selected state | Selected fill and aria-pressed | Clear state without checkbox chrome |
+
+Verification: pnpm exec tsc --noEmit passed; all 535 Vitest tests / 48 files
+passed on final source. Affected 33 tests also passed. Updated existing selector
+and assertion coverage from checkbox/checked to button/aria-pressed; retained
+busy, independent model selection, defaults, duration order and provider
+activation tests. Frontend build passed. JS/CSS 861,438 → 860,741 raw bytes;
+gzip 243,985 → 243,777 (-208 gzip bytes). No new dependency, Rust/security/account
+behavior, installer, version bump or publication.
+
+Synthetic browser QA used actual WorkspaceMenuBar/styles at 360px in dark/light.
+No DOM checkbox role or separate model/column headings remained; four buttons
+had full account/model/period accessible names and aria-pressed states. Unselected
+dark fill RGB 48 vs selected 232; light preview clearly distinguished selected
+fill. Targets 44px or 54px for wrapped labels; scroller client/scroll 294/294.
+Clicked Weekly, used ArrowLeft/Space to select and deselect the adjacent badge,
+then removed the last Antigravity limit: saved providers returned to [codex].
+Existing Codex summary/choices persisted. Both themes reviewed in-tool; no
+screenshots saved. macOS AX describes pressed-toggle buttons as checkboxes but
+DOM uses native buttons with aria-pressed and no visual checkbox mark. Preview
+moved off 5174 and viewport reset; temporary source cleaned.
+
+Final restart passed: fresh debug PID 32060 resolves exactly to this repository's
+src-tauri/target/debug/orbilap; Finished dev profile 0.52s; Vite HTTP 200 on 5174.
+Served choices include SelectableBadge/ToggleGroup (4 matches). Native WebKit
+connection verified before touching surfaces.css for matching HMR. Latest native
+dev left running; production app not targeted. Native OS pointer/reduced-motion
+visual acceptance remains owner Review because safe existing-PID CUA attachment
+is unavailable. Owner check: DEV Settings → Menubar → expand a provider; click
+badge to select/deselect without model/column titles or checkbox marks.
+
+Cleanup: removed .tmp-badge-choices HTML/synthetic entry (2,138 logical / 8,192
+allocated bytes reclaimed), no screenshots retained. Vite replaced old dist
+assets in place. Recursive inventory found no file >=100 MiB. Retained current
+src-tauri/target compiler/dependency cache 5.3 GiB per explicit owner policy,
+node_modules 176 MiB active dependencies, dist 1 MiB verified frontend,
+release-artifacts 28 MiB published deliverables and local-test-artifacts 6.6 MiB
+last verified output. Existing retention-script enforcement remains open.
+Whitespace passed; unrelated work preserved. Running-summary tool unavailable.
+
+# Reduce repetition in provider limit cards
+
+2026-11-29 · Implemented; automated/browser checks passed; native visual Review.
+
+Owner screenshot showed summary/status and repeated period labels alongside
+editable options. Provider-card badges and No limits status now appear only
+when collapsed; expanded headers retain a screen-reader-only selection summary
+while showing the choices once. Shared SettingsReveal now supports semantic
+span wrappers inside Button so summary collapse/body expansion use the same
+reversible 200ms transition instead of an abrupt header height change. Existing
+keyboard/reduced-motion immediate behavior and transparency remain.
+
+For multiple Antigravity groups sharing the same small period set, render one
+5-hour / Weekly heading row with model rows and checkbox columns. Full checkbox
+names still include account/model/period, row labels remain visible, and 44px
+row spacing retains existing hit areas. Groups with unmatched period sets or
+one model keep flexible labeled options. Wider proportional model column allows
+model names to wrap as necessary without horizontal overflow. No settings-write,
+provider eligibility, first/last selection, card geometry or account changes.
+Applied emil-design-eng / animate: reduce visible information, reuse shared
+reversible reveal; DESIGN/usage guidance updated.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Summary/status repeats expanded checkbox state | Visible summary only while collapsed | Show each selection once |
+| Same period labels repeated for each model | Shared period headers and aligned controls | Remove duplicate text |
+
+Typecheck passed; all 535 Vitest tests / 48 files passed; final frontend build
+passed. Extended existing Antigravity fixture with common 5-hour/Weekly windows
+so its independent model writes/keyboard selection exercise matrix layout;
+unequal sets elsewhere retain prior coverage. Last subsequent change only
+adjusted static column ratio and final build typechecked it. JS/CSS 860,411 →
+861,438 raw bytes; gzip 243,696 → 243,985 (+289 gzip). No new dependencies,
+Rust/security/account behavior or installer/version/publication changes.
+
+Synthetic browser used actual WorkspaceMenuBar/styles at 360px in both themes
+with Gemini / Claude & GPT and two periods. One visible heading pair, four
+independently named checkboxes, no open-card summary height (0), scroller
+client/scroll both 294px. Keyboard Space selected Claude & GPT Weekly; clicking
+Gemini Weekly updated its saved choice. Collapsing showed the matching badge;
+Codex's collapsed 5-hour/Weekly badges remained. Light/dark screenshots reviewed
+in-tool, not saved. Last CSS ratio gives model labels more room. Browser moved
+off 5174, preview closed and viewport reset. Actual native pointer/reduced-motion
+visual acceptance remains owner Review because safe existing-PID CUA attachment
+is unavailable. Owner check: DEV Menubar; open Antigravity, verify one set of
+period column titles, no repeated badges/status, close to see selected badges.
+
+Dev restart passed: fresh PID 25521 resolves exactly to this repo's debug
+executable; Finished dev profile 0.50s; Vite HTTP 200 on 5174. Served choices
+contain matrix/column structure (2 matches); disclosure has span reveal (2
+matches). Native WebKit PID 25588 connected before touching surfaces.css for
+matching HMR. Latest dev left running; installed production not targeted.
+
+Cleanup: removed .tmp-limit-matrix HTML/synthetic entry (2,029 logical / 8,192
+allocated bytes reclaimed), no screenshots saved. Vite replaced old dist assets.
+Recursive inventory found no file >=100 MiB. Retained current-use compiler cache
+src-tauri/target 5.3 GiB per owner policy, node_modules 176 MiB dependencies,
+dist 1 MiB verified frontend, release-artifacts 28 MiB published deliverables and
+local-test-artifacts 6.6 MiB last verified output. Existing retention-script
+enforcement remains open. Whitespace passed; unrelated work preserved.
+
+# Provider cards with selected-limit badges
+
+2026-11-29 · Implemented; automated/browser checks passed; native visual Review.
+
+Owner explicitly approved quiet cards with actual selected-limit badges using
+emil-design-eng and no hover/press background. Added shared SettingsDisclosure
+provider-card variant and static neutral Badge in UI layer. Each card uses home
+inset surface/group radius, 12px internal padding and 8px list spacing; removed
+between-provider dividers. Header contains provider mark/name, muted active
+account, wrapping neutral selected-limit badges, and the existing down/up arrow.
+Badges show 5-hour / Weekly or model-qualified Carbon · Weekly, and are read-only
+inside the header's single trigger. Accessible summary is comma-separated.
+No limits / Automatic / Unavailable use quiet text instead of colored badges.
+Card material stays constant through hover, press and expansion; header remains
+transparent with no painted pseudos or scaling. Options align under identity.
+
+Extracted the existing provider selection resolution into one function used by
+badges and checkbox controls, preserving explicit choices, legacy preferences,
+plan defaults and quota support rules. Quota metadata from expanded providers
+is kept locally so resolved default badges persist after collapse; no eager
+reads for closed providers or settings writes from expansion. Single-open
+accordion, keyboard focus navigation, busy locks, first/last limit enablement,
+shared reversible 200ms reveal and reduced-motion behavior remain intact.
+Applied emil-design-eng and animate: approved existing inset language with
+existing state-indication motion, no new library/native/security changes.
+Updated current DESIGN and usage guidance. Preserved unrelated work.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Flat rows and trailing selection count | Quiet cards and actual limit badges below account | Owner selected this presentation |
+| Summary can only say Automatic for defaults | Shared selection resolver yields matching badges once quota loads | Keep summary consistent with checkboxes |
+| Dividers between provider rows | 8px card separation | Clear grouping without extra lines |
+
+Verification: pnpm exec tsc --noEmit passed; all 535 Vitest tests / 48 files
+passed; frontend build passed. Updated existing semantic assertions for saved,
+disabled and model-qualified badge descriptions, plus Plus/Pro defaults matching
+checked windows. Existing membership, loading/errors, sorting of limits, busy,
+first/last selection and coordinated accordion tests passed. Comparable JS/CSS:
+858,847 → 860,411 raw bytes; gzip 243,418 → 243,696 (+278 gzip).
+No installer/version/publication requested.
+
+Synthetic browser QA rendered actual WorkspaceMenuBar and all current styles at
+360px in both themes. Reviewed cards collapsed/open with long account and two
+model-qualified selections: no overflow (client/scroll 294/294 or 300/300).
+Computed card material RGB 36 dark / 222 light, shared radius 16px; trigger
+background transparent and both pseudo paint layers display:none. Opening
+Antigravity collapsed Codex while its 5-hour/Weekly badges remained. Removing
+Carbon updated badge to Argon; removing the last window showed No limits and
+left saved providers [codex]. Home focused Codex; Space reopened it with both
+choices preserved. Source retains explicit hover/active suppression and shared
+keyboard/reduced-motion guards. OS-native pointer/reduced-motion visual acceptance
+remains owner Review. Preview moved off 5174 and viewport reset before cleanup.
+
+Final dev restart passed: fresh debug PID 21664 resolves exactly to this repo's
+src-tauri/target/debug/orbilap; Finished dev profile 0.51s; Vite HTTP 200 on 5174.
+Served component contains provider-card, shared selector and badges (5 matches).
+Native WebKit PID 21726 connected before touching surfaces.css for matching HMR.
+Latest native dev left running. CUA cannot safely attach by existing PID without
+possible launch; installed production not targeted. Owner check: DEV Settings →
+Menubar → Providers & limits: cards show selected-window badges, header background
+does not change on hover/press, options expand inside the card.
+
+Cleanup: removed .tmp-provider-cards synthetic entry/HTML (2,198 logical / 8,192
+allocated bytes reclaimed), no screenshots saved. Vite replaced obsolete dist
+assets in place. Recursive inventory found no project file >=100 MiB. Retained
+current compiler/dependency cache src-tauri/target 5.3 GiB per owner policy,
+node_modules 176 MiB active dependencies, dist 1 MiB current verified frontend,
+release-artifacts 28 MiB published deliverables and local-test-artifacts 6.6 MiB
+last verified local output. Existing retention-script enforcement remains open.
+Whitespace check passed. Running-summary connector still unavailable.
+
+# Coordinated provider accordion and closed selection summaries
+
+2026-11-29 · Implemented; automated/synthetic browser checks passed;
+native visual acceptance Review.
+
+Owner showed collapsed provider rows and asked for a better accordion. Refined
+the shared disclosure to support controlled expansion; provider list now owns
+one open ID, initially its first enabled provider, and allows all closed.
+Opening another provider closes the former without writing or clearing limits.
+Added shared SettingsAccordion header focus handling: Up/Down wrap among enabled
+headers, Home/End focus first/last, Enter/Space retain standard Button activation.
+No changes to owner's Tab policy. Header displays a muted trailing 1 limit /
+N limits / No limits status; Automatic is used for implicit enabled plan defaults
+until configured, Unavailable for no active member. Explicit saved accountWindows
+and older Codex windows are respected; disabled providers show No limits. Summary
+is connected via aria-describedby. Preserve account identity, down/up arrows,
+transparent hover/press layers and existing reversible reveal. Applied
+emil-design-eng and animate: existing 200ms state indication, immediate keyboard/
+reduced motion, no dependency or native changes. DESIGN/usage docs updated.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Multiple independent rows can remain open | Coordinated single-open collapsible accordion | Reduce long-list scrolling |
+| Closed row hides selection state | Compact selected-limit summary | Make contribution to Menubar clear |
+| Independent header activation | Arrow/Home/End navigation plus Enter/Space | Complete keyboard interaction |
+
+Typecheck passed; final full Vitest passed 535 tests / 48 files; frontend build
+passed. Updated existing multi-provider regression to assert keyboard header
+focus, only one expanded, no save on disclosure, closed summary of preserved
+limits, and first/last limit activation while switching panels. Existing loading,
+provider membership, defaults, busy and reversible-reveal tests passed.
+JS/CSS 857,705 → 858,847 raw bytes; gzip 243,048 → 243,418 (+370 gzip).
+No Rust/security/account behavior, installer, version bump or publication work.
+
+Synthetic browser rendered real WorkspaceMenuBar and current styles at 360px in
+both themes. Opening Antigravity closed Codex, kept saved providers [codex], and
+showed No limits. Selecting its first window changed summary to 1 limit and saved
+providers [codex, antigravity]. Home focused Codex; Space opened it and restored
+its checked window while Antigravity stayed collapsed with 1 limit summary.
+Exactly one open disclosure, prior body aria-hidden, scroller client/scroll widths
+300/300. Trigger backgrounds transparent, both paint pseudos display:none.
+Screenshots reviewed in-tool, not saved; viewport reset and browser off 5174.
+Native OS pointer/reduced-motion visual acceptance remains owner Review because
+CUA cannot safely attach by existing PID without potential production app launch.
+
+Dev restart passed: fresh PID 7806 resolves exactly to this repo's debug executable;
+Finished dev profile 0.48s; Vite HTTP 200 on 5174. Served WorkspaceMenuBar contains
+new accordion/open-state/summary fields (6 matches). Native WebKit PID 7867 had an
+established connection before touching surfaces.css for matching HMR. Latest dev
+left running; installed production not targeted. Owner check: DEV Menubar →
+Providers & limits; switch open provider, verify selection summary, limits remain
+selected and header has no hover/click fill.
+
+Cleanup: removed .tmp-coordinated-accordion HTML/synthetic entry (2,068 logical /
+8,192 allocated bytes). Vite replaced obsolete dist assets in place. Recursive
+inventory found no project file >=100 MiB. Retained current-use compiler cache
+src-tauri/target 5.3 GiB per owner policy, node_modules 176 MiB dependencies,
+dist 1 MiB verified frontend, release-artifacts 28 MiB published deliverables and
+local-test-artifacts 6.6 MiB last verified local output. Existing retention-script
+enforcement work remains open. Whitespace passed; unrelated work preserved.
+Running-summary connector remains unavailable in this session.
+
+# Provider accordion arrow direction
+
+2026-11-29 · Implemented; automated/browser checks passed; native visual Review.
+
+Owner requested upward arrow instead of down. Provider accordion chevrons now
+point down when collapsed (90deg) and up when expanded (-90deg), with existing
+reversible transition and immediate keyboard/reduced-motion behavior. Scoped to
+shared provider disclosure variant; other icons/interactions remain unchanged.
+Applied emil-design-eng / animate: existing state indication only. DESIGN updated.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Right closed / down open | Down closed / up open | Owner's requested arrow direction |
+
+Typecheck passed; all 535 Vitest tests / 48 files passed; frontend build passed.
+Synthetic browser rendered the actual shared disclosure: closed transform matrix
+(0,1,-1,0,0,0); after Space expanded matrix (0,-1,1,0,0,0), matching down/up.
+Moved browser off 5174. Served CSS includes rotate(-90deg); Vite HTTP 200.
+No Rust/security/account behavior, dependencies, installer/version/publication
+changes. JS/CSS 857,546 → 857,705 raw bytes; gzip 242,965 → 243,048.
+
+Dev restart passed; native log Finished dev profile and fresh debug process
+verified, native WebKit connected before touching surfaces.css for matching HMR.
+Latest native dev left running; production app not targeted. Actual native visual
+acceptance remains owner Review because safe CUA attachment by existing PID is
+unavailable. Owner check: DEV Menubar provider arrows point up while expanded.
+
+Cleanup: removed .tmp-arrow HTML/entry (618 logical / 8,192 allocated bytes),
+no screenshots saved. Vite replaced old dist assets. Recursive inventory found
+no file >=100 MiB. Retained current src-tauri/target compiler cache 5.3 GiB per
+owner policy, node_modules 176 MiB active dependencies, dist 1 MiB verified
+frontend, release-artifacts 28 MiB published deliverables, local-test-artifacts
+6.6 MiB last verified local output. Existing retention-script enforcement remains
+open. Whitespace check passed. Unrelated work preserved.
+
+# Provider limit accordions
+
+2026-11-29 · Implemented; automated/synthetic browser checks passed;
+native visual acceptance Review.
+
+Owner requested accordion provider/limit controls because enable switches do
+nothing until a limit is selected, with no hover/press background and smooth
+motion. Replaced each provider switch with the shared SettingsDisclosure's
+provider variant (Button + SettingsReveal), provider icon, live account metadata
+and trailing chevron. Enabled providers start expanded; all disclosure state is
+local. Opening/closing never saves preferences; quota reads occur on expansion.
+First limit selection saves its windows and provider enablement atomically;
+clearing the last limit removes only that provider. Preserve other providers,
+account choices, duration order, legacy enabled defaults, membership boundaries,
+loading/errors and busy locks. Previously disabled providers show unchecked
+choices, so opening cannot silently restore saved limits. Removed obsolete
+UsageProviderChoice / UsageLimitsReveal wrappers and switch-specific CSS.
+
+Applied emil-design-eng and animate: state indication through existing 200ms
+reversible grid/opacity reveal and chevron, immediate inert/aria-hidden collapse,
+retained exit and interruption cancellation. Keyboard/reduced motion remain
+instant. Provider trigger is transparent at rest/hover/press/open; disabled
+paint layers and press scaling, retaining focus and accessible names/expansion
+association. No new library, Rust/security/account changes or native permission.
+DESIGN and USAGE_PREFERENCES record the current contract.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Provider switch couples disclosure to enablement | Independent accordion; checkbox selection owns enablement | Opening choices should not alter menu-bar content |
+| Provider enabled with empty windows | First selection enables; last deselection disables | Only selected limits should display |
+| Shared ghost-button hover/press paint possible | Provider trigger stays transparent | Owner requested no hover/click backgrounds |
+
+Verification: pnpm exec tsc --noEmit passed; all 535 Vitest tests / 48 files
+passed; production frontend build passed. Updated existing tests to assert no
+writes on disclosure, lazy reads, last-limit disable, preservation of another
+provider, keyboard Space and busy locks. Initial affected tests caught stale
+switch expectations; corrected them. Integration fixture's Claude account was
+not active, so changed it to an active synthetic account for limit-selection
+coverage. Removed unsupported testing-library exact option; typecheck passed.
+JS/CSS 856,710 → 857,546 raw bytes; gzip 242,760 → 242,965 (+205 gzip bytes).
+No installer/version/publication requested; existing unrelated work preserved.
+
+Synthetic browser preview used real WorkspaceSettings and current styles with
+synthetic active Codex/Antigravity quotas. At 360px in dark/light: arrow rows,
+limits and metadata fit; scroller client/scroll width both 294px. Opening inactive
+Antigravity showed unchecked limits; selecting then unselecting its limit retained
+Codex's checked limit. Closing hid options from accessibility immediately.
+Computed trigger background rgba(0,0,0,0), both paint pseudos display:none and
+transform:none. Pointer reveal transition 200ms with shared ease-out; keyboard
+Space set data-keyboard=true and removed the transition (computed all/0s).
+Hover/active suppression explicitly reviewed in shared CSS; actual native
+pointer/reduced-motion visual acceptance remains owner Review. Browser preview
+moved off 5174 and viewport reset before cleanup.
+
+Dev restart passed: fresh PID 933 resolves exactly to this repo's debug executable;
+Finished dev profile 0.51s; Vite HTTP 200 on 5174. Served WorkspaceMenuBar includes
+provider disclosure and atomic enablement patch (7 matching lines). Native WebKit
+connected before touching surfaces.css for matching HMR evidence. Latest native
+dev left running; installed production not targeted. CUA cannot attach safely by
+existing PID without potential launch. Owner check: DEV Settings → Menubar;
+provider arrows reveal limits, no header hover/press fill, first/last checkbox
+controls menu-bar display independently of expansion.
+
+Cleanup: removed .tmp-provider-accordion HTML/synthetic entry (2,440 logical /
+8,192 allocated bytes reclaimed), no screenshots saved. Vite replaced old dist
+assets in place. Recursive inventory found no file >=100 MiB. Retained current
+compiler/dependency cache src-tauri/target 5.3 GiB per owner policy, node_modules
+176 MiB active dependencies, dist 1 MiB verified frontend, release-artifacts
+28 MiB published deliverables and local-test-artifacts 6.6 MiB last verified
+local output. Existing retention-script enforcement remains open. Whitespace
+check passed. Running-summary connector was unavailable on resumed work.
+
+# Always enable reset updates
+
+2026-11-29 · Implemented; automated/browser checks passed; native visual Review.
+
+Owner requested removal of Show reset updates and automatic display. Removed
+the complete visibility row/section/help from Usage. WorkspaceAccounts always
+mounts its single provider reset notice when profiles are loaded; legacy false
+showCodexResets values no longer suppress it. Predictions were already always
+included. Retained saved fields for file/IPC compatibility, documented them as
+legacy, and preserved other settings writes. No Rust migration needed. Kept the
+existing Usage divider between display direction and automatic switching.
+Live/stale-data rules, polling cadence and per-announcement dismissal remain.
+Applied emil-design-eng / animate: reuse existing controls and home notice;
+no new motion. DESIGN and USAGE_PREFERENCES now describe current behavior.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Reset visibility switch can hide the provider notice | No switch; notice always enabled, including legacy false values | Owner requested automatic display |
+
+Typecheck passed; all 535 Vitest tests / 48 files passed; frontend build passed.
+Updated the existing WorkspaceAccounts regression to retain the visible single
+notice after legacy visibility becomes false. Existing settings/application
+save coverage now exercises auto-switch; legacy field preservation and failed
+usage-save tests remain. CodexResetNotice coverage retains live/stale prediction
+and dismissal checks. No new dependencies or Rust/security/account changes.
+JS/CSS 857,054 → 856,710 raw bytes; gzip 242,900 → 242,760. No installer,
+version bump or publication requested.
+
+Synthetic browser preview of actual WorkspaceSettings in both themes confirmed
+Usage contains display direction and both switching sections, with no reset
+visibility control (count 0); initial fields were false. Moved browser off 5174.
+Native CUA cannot attach safely to existing PID without possible launch, so
+actual tray visual acceptance remains owner Review. Owner check: DEV Usage has
+no Show reset updates; home still displays fresh live reset announcements or
+predictions when available, including after previously disabling visibility.
+
+Dev restart passed: fresh native PID 91160 resolves exactly to this repo's debug
+executable; Finished dev profile 0.51s; Vite HTTP 200 on 5174. Served Settings has
+no removed copy; served WorkspaceAccounts no longer gates by saved visibility.
+Native WebKit connected before touching WorkspaceSettings.tsx for matching HMR.
+Latest dev left running; installed production app never targeted.
+
+Cleanup: removed .tmp-always-reset (1,205 logical / 8,192 allocated bytes),
+including synthetic entry/HTML. Vite replaced old dist assets in place.
+Recursive inventory found no project file >=100 MiB. Retained current-use
+src-tauri/target compiler cache 5.3 GiB per owner policy, node_modules 176 MiB
+active dependencies, dist 1 MiB verified frontend, release-artifacts 28 MiB
+published deliverables and local-test-artifacts 6.6 MiB last verified output.
+Existing retention-script enforcement remains open. Whitespace check passed;
+unrelated changes preserved.
+
+# Symmetric last-provider and Limit colors padding
+
+2026-11-29 · Implemented; automated/browser checks passed; native visual Review.
+
+Owner screenshot showed Antigravity and Limit colors with unequal vertical
+space. The provider-list wrapper added 16px below the last provider, while
+provider and ordinary switch rows used different insets. Removed only the
+provider-list bottom inset (kept 16px heading top inset) and unified Menubar
+switch/provider rows to 12px block padding and 48px minimum height. Shared
+control shapes, typography, hit targets, theme and pointer/reduced-motion rules
+remain. Applied emil-design-eng / animate: static shared spacing correction.
+DESIGN records this correction, superseding earlier provider/footer insets.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Antigravity gets extra 16px below; footer/provider padding differs | No wrapper bottom gap; equal 12px row insets | Symmetric spacing against the divider |
+
+Typecheck passed; full Vitest passed 535 tests / 48 files; frontend build passed.
+JS/CSS 857,037 → 857,054 raw bytes; gzip 242,841 → 242,900. No Rust/security/
+account behavior, new dependencies, installer/version/publication changes.
+Browser fixture rendered actual WorkspaceSettings and styles with synthetic
+Antigravity account, provider off. Measured in both themes: provider switch
+12px above/12px below, Limit colors text 12px above/12px below, provider-list
+bottom padding 0. No new implementation-mirroring tests. Browser moved off
+5174 and viewport reset before cleanup.
+
+Dev restart passed: fresh debug PID 83606 resolves exactly to this repo's
+executable; Finished dev profile 0.50s, Vite HTTP 200 on 5174. Served CSS has
+new insets. Native WebKit PID 83726 connected before touching surfaces.css for
+matching HMR evidence. Latest native dev left running. Native visual check
+remains owner Review because CUA cannot attach safely to existing PID without
+potential app launch. Production app never targeted. Owner check: DEV Settings
+→ Menubar, scroll to Antigravity/Limit colors and compare both sides of divider.
+
+Cleanup: removed .tmp-row-padding preview (1,226 logical / 8,192 allocated
+bytes reclaimed); no screenshots saved. Vite replaced old dist assets in place.
+Recursive inventory found no file >=100 MiB. Retained src-tauri/target 5.3 GiB
+current compiler cache per explicit owner policy, node_modules 176 MiB active
+dependencies, dist 1 MiB verified frontend, release-artifacts 28 MiB published
+deliverables and local-test-artifacts 6.6 MiB last verified local output. Existing
+retention-script enforcement work remains open. Whitespace check passed;
+unrelated work preserved.
+
+# Remove Codex resets heading
+
+2026-11-29 · Implemented; automated/live-source checks passed; native visual Review.
+
+Removed the visible Codex resets h3 per owner request. Retained the Show reset
+updates switch, help, section named Codex reset updates for accessibility, and
+existing divider before the two switching sections. Reused emil-design-eng /
+animate rules: static copy reduction, no control/motion changes. DESIGN updated.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Codex resets heading above the switch | Switch and explanation only | Remove redundant title as requested |
+
+Typecheck passed; all 535 Vitest tests / 48 files passed; production frontend
+build passed. JS/CSS 857,149 → 857,037 raw bytes; gzip 242,911 → 242,841.
+No Rust, security/account behavior, dependency or release changes. No new test
+needed for a reversible heading deletion. Plain browser AX loaded the current
+app with expected missing-Tauri-IPC error, then moved off 5174. Served source
+contains the new accessible section name and no visible heading. Native UI
+verification unavailable because CUA cannot safely attach to existing PID;
+owner check: DEV Settings → Usage, Show reset updates has no preceding title.
+
+Restart passed: fresh PID 80135 resolves exactly to the repo's debug executable;
+Finished dev profile 0.52s; Vite HTTP 200 on 5174. Native WebKit PID 80228 had an
+established connection before touching WorkspaceSettings.tsx for HMR. Latest dev
+left running. Native visual check remains Review; production app never targeted.
+
+Housekeeping: no temporary files created, no file >=100 MiB in recursive project
+inventory. Vite replaced prior dist assets in place; no extra reclaimed bytes
+claimed. Retained active src-tauri/target compiler cache 5.3 GiB per owner policy,
+node_modules 176 MiB dependencies, dist 1 MiB current verified frontend,
+release-artifacts 28 MiB published deliverables and local-test-artifacts 6.6 MiB
+last verified local output. Existing retention-script enforcement remains open.
+Whitespace check passed; unrelated work preserved.
+
+# Separate reset updates from automatic switching
+
+2026-11-29 · Implemented; automated/browser checks passed; native visual Review.
+
+Owner requested a divider between Show reset updates and the next two sections.
+Added one shared settings-divider after the Codex resets section, before Codex
+and Antigravity auto-switch sections. Both remain together after the divider.
+Uses the shared theme divider color and equal 16px margins. Applied the current
+emil-design-eng / animate rules: static grouping, no new motion or controls.
+Current design guide records this addition; unrelated changes preserved.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Reset and switching cards follow without a divider | One divider after reset updates | Distinguish reset information from switching behavior |
+
+Typecheck passed; Vitest 535 tests / 48 files passed; production frontend build
+passed. JS/CSS 857,022 → 857,149 raw bytes; gzip 242,905 → 242,911 (+6 gzip).
+No Rust/security/account behavior changes, new dependencies or tests for this
+static separator. No installer/version/publication requested.
+Browser preview rendered real WorkspaceSettings with synthetic state at 360px:
+exactly one separator, previous section Codex resets and next Automatic switching;
+16px top/bottom margins in both themes; divider RGB 51 dark / 200 light.
+Preview screenshots reviewed without saving. Removed fixture and moved browser
+off 5174; viewport reset. Native tray visual acceptance remains owner Review
+because CUA cannot safely attach to an existing PID without potential launch.
+Owner check: DEV tray → Settings → Usage: divider follows reset updates and
+precedes both auto-switch sections.
+
+Dev restart passed: fresh PID 76123 resolves exactly to this repository's debug
+executable; Finished dev profile 0.49s; Vite HTTP 200 on 5174. Served component
+contains usage-section-divider. Native WebKit PID 76270 connected before touching
+surfaces.css for matching HMR evidence. Latest dev remains running; production
+app not targeted.
+
+Cleanup: removed .tmp-usage-divider (1,160 logical / 8,192 allocated bytes),
+including disposable preview entry/HTML. Vite replaced old dist assets in place.
+No project file >=100 MiB in recursive inventory. Retained current-use compiler
+cache src-tauri/target 5.3 GiB per owner policy, node_modules 176 MiB active
+dependencies, dist 1 MiB latest verified frontend, release-artifacts 28 MiB
+published deliverables and local-test-artifacts 6.6 MiB last verified output.
+Existing general retention-script enforcement work remains open. Whitespace
+check passed.
+
+# Consistent text hierarchy across Settings tabs
+
+2026-11-29 · Implemented; automated and synthetic browser checks passed;
+native visual acceptance Review.
+
+Owner supplied screenshots showing inconsistent headings, labels, weights and
+colors between General, Usage and Menubar, and requested emil-design-eng.
+Defined settings-scoped shared typography tokens and semantic section-title
+class in the shared system. Applied to all four tabs including Updates and
+the Keyboard shortcut heading. Section headings: 12px/600 primary; option
+names and visual-choice/checkbox labels: 13px/500 primary; descriptions,
+notes, metadata and update version/status: 12px/400 muted. Leading 1.5,
+tracking 0; section headings aligned with content via zero inline margins.
+Checked checkbox text no longer gets 650 weight; marks and selected tint remain.
+Display format is an h3 with the original accessible group association. Dialog
+heading, preview numerals, buttons and navigation retain their established roles.
+Error colors and disabled behavior remain. Wording already follows sentence
+case; essential toggle explanations remain visible and app-logo help stays absent.
+Applied emil-design-eng and animate: static shared type correction, no new motion.
+
+| Before | After | Why |
+| --- | --- | --- |
+| General heading 13/600 primary vs Usage 11/500 muted | Section titles 12/600 primary everywhere | Match semantic importance |
+| Choice labels 11–13px / 500–650 | Labels 13/500 primary including checked choices | Consistent emphasis independent of selection |
+| Different help sizes/leading and heading insets | Help 12/400 muted, leading 1.5, aligned headings | Predictable reading hierarchy |
+
+Typecheck passed; full Vitest 535 tests / 48 files passed; final frontend build
+passed after the final CSS-only wrapping refinement. No new tests added for this
+reversible type change. Comparable JS/CSS: 855,288 → 857,022 bytes raw;
+gzip 242,612 → 242,905 (+293 gzip bytes). Existing dependencies unchanged.
+No Rust/security/account changes, installer, version bump or publication.
+
+Browser QA used actual SettingsModal and current styles with disposable
+synthetic IPC/accounts. At 360px in both themes, inspected all four tabs and
+computed styles: every section title 12/600/18px, option label 13/500/19.5px,
+description 12/400/18px. Dark primary/muted RGB 242/163 gray, light 36/96 gray.
+Scroll width equaled client width in all tabs (294 or 300px), no horizontal
+scrollbar. Checked/unchecked labels shared weight; Weekly checkbox save passed.
+Initial larger format labels split Percentages; adjusted shared format-card
+padding to 6px horizontally and wrap only between words. Final light preview
+showed Percentages on one line, other labels wrap at spaces. Existing focus,
+keyboard/reduced-motion CSS retained; native OS states remain owner Review.
+
+Final restart passed: fresh debug PID 62377 resolves exactly to this repo's
+src-tauri/target/debug/orbilap; Finished dev profile 0.47s; Vite HTTP 200 on 5174.
+Served CSS has new text tokens and served SettingsModal has title classes.
+Preview moved off 5174 and viewport reset; native WebKit PID 62477 connected
+before touching orbilap.css for matching HMR. Latest dev app left running.
+CUA cannot safely attach to existing native PID without potential launch;
+production app not targeted. Owner check: DEV Settings → all four tabs; headings,
+option names and explanations should retain the same visual role across tabs.
+
+Housekeeping: removed .tmp-settings-type HTML and synthetic entry (1,991 logical
+bytes / 8,192 allocated bytes reclaimed); no screenshots saved. Vite replaced
+old dist assets. Recursive inventory found no project file >=100 MiB. Retained
+src-tauri/target 5.3 GiB current compiler/dependency cache per explicit policy,
+node_modules 176 MiB active dependencies, dist 1 MiB verified frontend,
+release-artifacts 28 MiB published deliverables and local-test-artifacts 6.6 MiB
+last verified local output. Existing retention-script enforcement remains open
+work, not claimed fixed. Whitespace check passed. Preserved unrelated work.
+
+# Symmetric Menubar padding and no horizontal scrolling
+
+2026-11-29 · Implemented; automated and synthetic browser checks passed;
+native visual acceptance Review.
+
+Owner's screenshot showed unequal item edges and a horizontal scrollbar.
+Root cause of overflow: shared Switch's transparent ::before hit target extends
+3px horizontally, beyond the settings scroller's previous 2px inset. Settings
+now owns equal 4px scroller padding and overflow-x:hidden, keeping vertical auto
+scroll and the existing switch hit target/focus ring. Measured width now equals
+scrollWidth (352/352 at 450px viewport; 294/294 at 360px), previously 352/353.
+
+Removed additive settings-flow gaps around switch groups: rows meet dividers
+with their own equal 6px top/bottom padding and shared 48px minimum height.
+Preview/format and provider blocks own 16px spacing. This supersedes the prior
+16px gaps around every nested child, which added excess space above/below edge
+rows. Format cards have 12px top/bottom padding and centered content instead of
+12px/10px. Applied emil-design-eng and animate: static layout/overflow correction,
+existing geometry, semantics, themes and interaction motion preserved.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Edge rows inherit an extra 16px gap beside dividers | Rows meet dividers directly | Match vertical spacing across switch items |
+| Format padding 12px / 10px | 12px / 12px centered | Symmetric contents |
+| 3px hit slop exceeds 2px scroll inset | 4px inset and no horizontal scrolling | Preserve targets without horizontal scrollbar |
+
+Typecheck passed; full Vitest passed 535 tests / 48 files; final production
+frontend build passed. Final CSS adjustment after tests only changed static
+spacing; final build typechecked it. JS/CSS 854,979 → 855,288 raw bytes;
+gzip 242,551 → 242,612 (+61 gzip bytes). No new dependency, Rust, account/security
+behavior, installer, version bump or publication.
+
+Synthetic browser preview used real SettingsModal and current component/styles
+with disposable account/quota IPC only. Dark 450px screenshot and light 360px
+layout checked; format padding 12/12, switch padding 6/6, no horizontal overflow,
+vertical scrolling retained. Pointer format selection and master-off passed;
+keyboard/reduced-motion rules retained unchanged. Preview moved off 5174 and
+viewport reset. Native CUA cannot safely bind existing PID without possible app
+launch, so final native tray visual acceptance in both themes and OS reduced
+motion remains owner Review. Owner check: DEV tray → Menubar; compare row edges
+against dividers, scroll vertically and confirm no bottom horizontal scrollbar.
+
+Dev restart passed: fresh debug PID 58563 uses this repo's exact executable;
+Finished dev profile 0.59s and Vite HTTP 200 on 5174. Served CSS contains new
+scroller rule. Native connection/HMR evidence checked before handoff. Latest
+native dev app left running; production app not targeted.
+
+Cleanup: removed .tmp-menubar-qa entry/HTML (1,868 logical / 8,192 allocated
+bytes reclaimed). Production build replaced obsolete dist assets in place.
+Recursive inventory found no project file >=100 MiB. Retained active Cargo
+compiler/dependency cache src-tauri/target 5.3 GiB per explicit owner policy;
+node_modules 176 MiB active dependencies; dist 1 MiB latest verified frontend;
+release-artifacts 28 MiB published deliverables; local-test-artifacts 6.6 MiB
+last verified output. General retention script enforcement remains existing open
+work. No extra evidence or mock assets retained. Whitespace check passed.
+
+# Menubar spacing and labels
+
+2026-11-29 · Implemented and automated/browser checks passed;
+native visual acceptance Review.
+
+Owner requested removal of Show app logo help, consistent spacing and the
+Menubar tab name, using emil-design-eng. Removed that description and its
+aria-describedby reference; switch name and behavior remain. Renamed Display
+to Menubar and updated existing application test queries. Shared settings-flow
+uses 16px block/divider gaps and settings-flow-heading uses 8px heading/content
+gaps. Removed additive divider/preview/heading margins; provider limits use an
+8px bottom inset. Retained shared control geometry, provider rows, both themes,
+focus and existing reveal/reduced-motion rules. Applied emil-design-eng and
+animate: static rhythm correction with no new motion. Current DESIGN records
+these patterns and supersedes prior logo-help retention.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Display tab and app-logo explanation | Menubar and label-only logo switch | Owner's requested naming and copy |
+| Accumulated margins at nested boundaries | Shared 16px block / 8px heading gaps | One spacing rhythm |
+
+Typecheck passed; all 535 Vitest tests / 48 files passed. Initial full suite
+found four stale Display-tab queries in App tests; updated those existing
+expectations, then reran successfully. Production frontend build passed.
+Matched current JS/CSS: 855,029 → 854,979 raw bytes; gzip 242,607 → 242,551.
+No dependencies, Rust/security/account behavior or release/version changes.
+
+Browser QA used actual SettingsModal/WorkspaceSettings/WorkspaceMenuBar and
+all current styles, with synthetic account/quota IPC only. Reviewed light/dark
+at 360px viewport: all three nested block gaps computed to 16px, both heading
+gaps to 8px; no page overflow; logo explanation absent. Pointer format selection,
+arrow focus + Space selection and master-off hiding its dependents passed.
+Initial QA mock replaced full workspace with a partial patch and caused a map
+error; fixed the mock to merge patches and reran interactions successfully.
+No production code defect inferred from that fixture error. Removed the mock
+and temporary preview; moved browser off 5174 and reset viewport.
+
+Dev restart passed. Fresh native PID 56206 resolves exactly to this repo's
+src-tauri/target/debug/orbilap; Finished dev profile 0.15s; Vite HTTP 200.
+Served source contains Menubar and settings-flow. Native WebKit PID 56268 had
+established 5174 connections before touching loaded App.tsx for HMR delivery.
+Native UI checks at tray width, both themes and OS reduced motion remain owner
+Review because CUA cannot safely bind by existing PID without potential launch.
+Owner check: DEV tray → Settings → Menubar; confirm spacing and logo row.
+Latest native dev left running; installed production app was never targeted.
+
+Cleanup: removed identified .tmp-menubar-qa (2,135 logical / 8,192 allocated
+bytes), including mock entry and HTML. Vite replaced old dist assets in place.
+No project-owned file >=100 MiB in recursive inventory. Retained current-use
+Cargo dependency/incremental cache src-tauri/target 5.3 GiB per owner policy;
+node_modules 176 MiB active dependencies; dist 1 MiB verified frontend;
+release-artifacts 28 MiB published deliverables; local-test-artifacts 6.6 MiB
+last verified local output. No installer/package generated. General retention
+script enforcement remains existing open work. Whitespace check passed.
+
+# Restore essential Settings explanations
+
+2026-11-29 · Owner correction implemented; automated checks passed;
+native visual acceptance Review.
+
+The owner clarified that only unnecessary copy should be removed. Restored
+visible setting-desc text and accessible description associations for reset
+announcements/predictions, Codex and Antigravity automatic switching, Limit
+colors (15% threshold) and the app-logo fallback. Reset copy now explains both
+announcements and predictions concisely. Kept redundant master-off/provider
+instructions removed and retained short conditional rotation/reopen notes.
+This supersedes the excessive reduction in the earlier Compact Settings copy
+entry. No new controls, geometry, motion, settings behavior or dependencies.
+Applied emil-design-eng and animate; reused the current home design system.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Important toggle explanations removed or screen-reader-only | Short visible explanations restored | Preserve understanding while reducing repetition |
+
+Verification: pnpm exec tsc --noEmit passed; pnpm exec vitest run passed
+535 tests / 48 files; pnpm build passed. Current JS/CSS 855,029 bytes raw,
+242,607 gzip; versus the prior flat-menu task's recorded matched build
+854,859 / 242,534, +170 raw / +73 gzip bytes for restored help. Build output
+replaced in place; no extra baseline retained. No Rust or security/account
+behavior changed, and no installer/version/publication requested.
+
+Dev restart passed; fresh PID 50844 resolves to this repository's exact debug
+executable; Finished dev profile in 0.49s; Vite HTTP 200 on 5174. Served source
+contains all three restored usage descriptions and the logo fallback. Browser
+AX showed the expected missing-Tauri-IPC state, then moved to about:blank.
+Native WebKit PID 50890 had established connections before touching loaded
+App.tsx; fresh HMR update confirmed. Latest native dev remains running.
+CUA cannot safely attach by existing PID without possible app launch, so visual
+tray checks in both themes, pointer/keyboard/reduced motion remain owner Review.
+Owner check: DEV Settings → Usage / Display; important toggle help is visible
+again while redundant instructions stay absent.
+
+Housekeeping: recursive inventory found no file >=100 MiB. Retained active
+Cargo dependency/incremental cache 5.3 GiB under src-tauri/target (explicit owner
+policy), node_modules 176 MiB active dependencies, dist 1 MiB current frontend,
+release-artifacts 28 MiB published deliverables and local-test-artifacts 6.6 MiB
+last verified local test. No temporary artifacts created; obsolete dist assets
+were replaced by Vite. No separate cleanup/reclaimed bytes claimed. Concurrent
+menu-bar QA preview from prior record is now removed by its owning task. Existing
+open retention-script enforcement work remains open. Whitespace check passed.
+
+# Flat Menu bar settings and visual format selection
+
+2026-11-29 · Implemented and verified; native visual acceptance Review.
+
+Owner requested a continuous Menu bar settings surface with dividers and actual
+format shapes in place of visible radio marks. Removed the Appearance disclosure,
+nested section cards and settings-group wrappers. Shared settings-divider separates
+enablement, preview/format, logo/initial switches, providers/limits and warning colors.
+Three equal visual choices reuse the existing menubar-style control and timeline,
+percentage and progress samples. Accessible single-choice semantics/descriptions,
+arrow navigation, Space activation, save locks and persistent focus remain. Shared
+choice focus/busy styles and immediate keyboard/reduced-motion behavior live in the
+shared stylesheet. Provider limit reveal and persistence behavior stay unchanged.
+Updated existing settings tests for always-visible controls and busy format clicks.
+Applied local emil-design-eng and animate; reused the approved home controls,
+theme tokens and reversible provider reveal, without a new animation/dependency.
+Updated the current system in docs/DESIGN.md; earlier disclosure rules superseded.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Separate inset sections and a closed Appearance disclosure | One flow with shared dividers | Owner requested continuous settings |
+| Text radio rows | Three previews selected directly without radio dots | Show the actual menu bar format |
+
+Verification: pnpm exec tsc --noEmit and pnpm build passed. Full Vitest passed
+535 tests / 48 files after component/test changes; the last subsequent change
+only tightened CSS pointer guards, and pnpm build typechecked it successfully.
+The initial typecheck identified the now-unused fireEvent test import; removed it
+and reran successfully. Existing tests cover keyboard selection, independent
+settings writes, saved selections, provider limits and the disabled master state.
+No Rust/account/security contract change in this task; those suites were not
+rerun (their results for the preceding Floating removal remain in its record).
+
+Browser visual QA used an isolated production preview of the real components
+and CSS with synthetic account/quota IPC only, temporarily served on the existing
+5174 server. Reviewed light/dark at actual 360px container width: each format
+104px, no overflow and no circular marks. Click selected Progress bars, arrows
+moved focus, and master-off hid dependent controls. Fixed a duplicate divider
+before Limit colors; DOM confirmed next-row border is 0px. Shared focus outline
+was visible. Keyboard activation and busy-save rejection passed in Vitest.
+Reduced-motion guards reviewed in source; native OS reduced-motion behavior
+still needs owner visual acceptance. Preview build initially needed package-based
+config imports and the existing Tailwind plugin; corrected the temporary config.
+The preview and its mock bridge were removed before normal production build.
+
+Comparable normal production JS/CSS with identical dependencies/config:
+855,537 → 854,859 raw bytes (-678); gzip 242,895 → 242,534 (-361 bytes).
+No installer/version/publication requested or produced. Existing work preserved.
+
+Final dev restart succeeded. Vite returned HTTP 200 on 5174; served source
+contains menubar-format-sample. Native build Finished dev profile; fresh debug
+PID 47429 resolves exactly to this repository's src-tauri/target/debug/orbilap.
+Plain browser current app showed expected missing-Tauri-IPC empty state.
+After moving previews to about:blank, native WebKit PID 47498 had an established
+5174 connection before touching WorkspaceMenuBar.tsx; fresh matching HMR update
+confirmed. Latest native dev app left running. CUA cannot bind safely by existing
+PID, so native settings visual checks in both themes/pointer/reduced motion remain
+Review. Owner check: DEV tray → Settings → Display: all Menu bar options appear
+in one continuous flow; click a format's preview to change it, with no radio dot.
+
+Cleanup: removed public/__menubar-qa (565,732 bytes) and
+/tmp/orbilap-menubar-flat (8,194 logical bytes, 36,864 allocated bytes),
+including preview entry/config, transient logs and baseline metrics. No project
+file >=100 MB. Retained generated aggregates: current Cargo dependency/incremental
+cache 5.3 GB per explicit owner policy; node_modules 176 MB active dependencies;
+dist ~1 MB latest verified frontend; release-artifacts ~28 MB published required
+two-platform deliverables; local-test-artifacts ~6.6 MB last verified prior local
+installer, not a package of this UI change. No duplicate app/staging output found.
+Frontend build replaces the stable dist output; two successful changed-input runs
+did not accumulate versioned outputs. Broader retention-script enforcement remains
+existing open work, not claimed as implemented here. Whitespace check passed.
+
+# Compact Settings copy
+
+2026-11-29 · Implemented; automated verification passed; native visual acceptance Review.
+
+Owner requested less text throughout Settings. Removed the two redundant
+auto-switch descriptions and off/empty-provider instructions. Prediction
+uncertainty, the 15% warning threshold and app-logo fallback remain accessible
+screen-reader descriptions instead of visible secondary lines. Shortened the
+conditional account requirement, Codex running-thread confirmation and
+Antigravity reopen notes. General and Updates already use compact rows. Reused
+existing home controls and semantics; no geometry, theme or motion changes.
+Applied emil-design-eng and animate (static copy reduction, no new motion).
+Updated the existing empty-provider expectation; no new implementation-mirroring
+tests. Preserved all pre-existing unrelated changes.
+
+Acceptance: Settings shows labels and preview choices without repeated switch
+explanations; essential conditional recovery guidance and accessible names remain.
+Typecheck passed (`pnpm exec tsc --noEmit`), Vitest passed (535 tests / 48 files),
+and production frontend build passed. Matched same-dependency production JS/CSS:
+854,738 → 854,247 bytes raw; gzip 242,656 → 242,470 bytes. Vite replaces old assets
+in place; no extra baseline bundle retained. No Rust/security/account behavior
+changed and no release or local installer requested.
+
+`pnpm run dev:restart` passed. Fresh native debug PID 45804 resolves to this repo's
+src-tauri/target/debug/orbilap; native log Finished dev profile (0.50s); Vite HTTP
+200 on 5174. Served WorkspaceSettings contained both new short strings (2
+matches), WorkspaceMenuBar contained sr-only descriptions (4 matches). Browser
+AX showed the expected missing-Tauri-IPC state, then preview navigated off 5174.
+Native WebKit PID 45858 had established 5174 connections. Settings was not
+loaded in the current native view, so touching WorkspaceSettings.tsx did not
+produce an HMR update; touching the loaded App.tsx verified HMR delivery instead. CUA cannot attach
+by existing PID without possible app launch, so native visual checks at tray
+width in both themes, pointer/keyboard/reduced-motion states remain Review.
+Owner verification: DEV tray → Settings → Usage / Display; verify compact rows,
+provider choices and toggles. Latest native dev remains running.
+
+Housekeeping: no project-owned file >=100 MiB in final recursive inventory.
+Retained current-use Rust compiler cache 5.3 GiB (debug 2.2 GiB, release 2.5 GiB,
+host architecture 635 MiB), active node_modules 176 MiB, current dist 1.6 MiB,
+published release-artifacts 28 MiB and last verified local-test-artifacts 6.6 MiB.
+No standalone temporary artifacts created, no additional reclaimed bytes claimed.
+public/__menubar-qa appeared during this task (21:22, 560 KiB; generated copy in
+dist 612 KiB); provenance is concurrent/unrelated active work, preserved rather
+than deleting another task's preview. Remove source preview and copied output
+when its owning QA task finishes. General retention-script enforcement remains
+existing open work, not implemented by this copy change. Whitespace check passed.
+
+# Remove Floating usage entirely
+
+2026-11-29 · Implemented and automated checks passed; native visual acceptance Review.
+
+Owner decision: remove the complete Floating usage feature. Removed its React
+surface/preview/settings/tests/CSS and hash entry, Rust service/window lifecycle,
+position handling, IPC commands/events/capability, monitor eligibility/projection,
+preview environment switch, settings types/defaults/reset payload and obsolete
+single-choice branch. Display now contains Menu bar only. Native invoke dispatch
+remains main-window-only. Existing private settings compaction drops legacy
+floatingUsage, covered by the legacy-file regression; accounts and other settings
+retain the existing writer and migration path. Updated IPC contract expectations,
+settings tests, AGENTS and current design/usage guidance. Historical release notes
+and security evidence remain historical. Preserved unrelated pre-existing work.
+Applied local emil-design-eng and animate: existing tray controls and reveal
+behavior retained; no new controls, animation or styling. Existing approved stack.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Display included Floating, orb preview and service selectors | Menu bar section only | Owner requested complete feature removal |
+| Separate quota window and read-only commands | Main panel only; non-main invokes rejected | Remove the entire feature boundary |
+
+Verification: pnpm exec tsc --noEmit passed. Full Vitest: 535 tests / 48 files
+passed after final frontend changes. pnpm build passed, including typecheck.
+Cargo check --offline --locked passed with no warnings; cargo test --offline
+--locked passed (302 library + 8 integration tests, subprocess test passed;
+10 pre-existing ignored tests). pnpm run test:security passed (24 tests).
+pnpm run security:check passed against final source for Apple Silicon and Intel:
+no known npm vulnerabilities, redacted secret scan and resolved macOS Rust audits
+passed. Existing other-target Rust advisories/yanked/unmaintained packages are
+reported by the gate; no publication or new version in this task. One intervening
+security rerun ended during dev restart; a final complete rerun passed. Reviewed
+removed webview capability and native command boundary per docs/SECURITY.md.
+No live account mutations, OAuth/import, updater installation or release-package
+verification was exercised for this removal.
+
+Comparable frontend production builds: same current dependencies/config/sorter,
+restoring affected frontend files from HEAD for the feature baseline. JS/CSS
+866,167 → 855,537 bytes raw; gzip 247,197 → 242,895 bytes (-4,302 bytes).
+Baseline uses committed Floating UI, not the owner's prior uncommitted UI edits.
+
+Dev restart passed; latest debug PID 39593 uses this repository's exact
+src-tauri/target/debug/orbilap. Native build Finished dev profile, Vite HTTP 200
+on 5174. Served WorkspaceSettings has Menu bar and no floatingSettings. Browser
+AX loaded the current app and showed expected missing-Tauri-IPC state. Preview
+moved to about:blank before native HMR check: WebKit PID 39643 had an established
+5174 connection; touch WorkspaceSettings produced a fresh matching HMR update.
+Latest native dev app left running. CUA cannot attach to existing PID without
+potential app launch; did not target production. Native visual checks at tray
+width, both themes, keyboard/pointer/reduced-motion remain owner Review.
+Owner check: open DEV tray → Settings → Display; only Menu bar remains and no
+floating orb appears. Menu bar usage and its provider/limit controls should work.
+
+Housekeeping: removed /tmp/orbilap-remove-floating, including isolated baseline,
+outputs and transient logs/scripts (8,399,976 logical bytes; 9,084,928 allocated
+bytes reclaimed). No project file >=100 MB in final inventory. Generated totals:
+current Rust compiler cache approximately 5.3 GB (debug 2.2 GB, release 2.5 GB,
+host architecture 635 MB), retained per explicit current-use cache policy;
+node_modules active dependencies; dist current verified frontend ~1 MB;
+release-artifacts ~28 MB retained published two-architecture deliverables;
+local-test-artifacts ~6.6 MB retained last verified same-version local test output
+from the prior task, not a package of this removal. No duplicate app verification
+copies or obsolete packages found. No installer requested or produced. General
+retention-script enforcement remains existing open work; this task does not claim
+to implement it. Whitespace check passed.
+
+# Prioritize Plus grace access in expiry sorting
+
+2026-11-29 · Implemented; native visual acceptance Review.
+
+Owner acceptance: when Subscription expiry is selected, ChatGPT Plus accounts
+already in their extra payment-grace week appear before regular subscriptions,
+even when a regular subscription has an earlier displayed deadline. Keep the
+priority in either direction, and sort deadlines within each group. Use existing
+provider billing evidence, never infer a grace week from token or guessed dates.
+Exclude provider-confirmed expired accounts and ended/unknown grace deadlines
+from this priority. Other sort modes retain their existing behavior.
+
+Changed the shared account sorter; added regressions for the screenshot's
+regular-soon / grace-soon / grace-later case, reversed ordering, stable ties,
+unknown dates, ended access, other plans/providers and grace-end boundary.
+Applied emil-design-eng and animate (installed local skills): reuse existing
+home controls and list motion. No persistence, provider request, credential,
+Rust, dependency or release changes. Pre-existing workspace changes preserved.
+
+TypeScript passed; full Vitest suite passed (553 tests / 49 files, exit 0),
+including 11 sorter tests. Production build passed. Comparable Vite builds used
+the same current source/dependencies except the sorter baseline loaded from HEAD:
+JS/CSS gzip 247,823 → 247,913 bytes (+90 bytes). Whitespace check passed.
+An initial typecheck found the existing test ID helper was too narrowly typed
+for null-subscription fixtures; generalized that helper and reran successfully.
+The first full test attempt was interrupted by a dev restart; the complete
+subsequent run passed.
+
+Cleanup: removed /tmp/orbilap-expiry-qa (953,797 logical bytes), containing
+only the temporary production baseline. Existing superseded target outputs were
+removed concurrently by the owner's storage-cleanup chat; they are not claimed
+as removals by this task. Subsequent project inventory found no file >=100 MB.
+At that snapshot target was 1.6 GB (current debug compiler output under active
+verification), node_modules 176 MB (active dependencies), dist 1 MB (current
+verified frontend), release-artifacts 28 MB (existing verified deliverables).
+Preserved active builds; no unrelated cleanup or signing/account-data changes.
+Full retention-script enforcement is open work in the concurrent cleanup task;
+this sorting change does not claim it as implemented.
+
+Final dev restart passed: Finished dev profile in 6.42s, fresh debug PID 9220.
+Vite returned HTTP 200 on 5174 and served 3 gracePriority matches. Browser AX
+inspection loaded the current app and showed the expected missing-Tauri-IPC
+empty state. All browser previews were moved off 5174; native WebKit PID 9575
+had an established 5174 connection before touching WorkspaceAccounts.tsx.
+The Vite log recorded the corresponding fresh WorkspaceAccounts HMR update.
+Latest native dev app left running. CUA cannot bind by
+existing debug PID, so native visual checks of ordering, pointer/focus, both
+themes at tray width and reduced motion remain Review. Never launched production
+for QA. Owner check: in the DEV tray panel choose Subscription expiry; Plus
+accounts in their active extra week should precede regular subscriptions.
+Reverse keeps the grace group first and reverses deadlines within each group.
+
+Resumed verification, 29 November: the current sorter and regression fixtures
+remain intact; no additional implementation change was needed. TypeScript
+passed again. The first resumed Vitest process was terminated (143) during a
+concurrent project dev restart; complete rerun passed: 553 tests / 49 files,
+31.92s, exit 0. Final pnpm run dev:restart passed; fresh debug PID 8871 and
+successful native dev build observed. Vite returned HTTP 200 and served all
+3 gracePriority matches. Native WebKit PID 8928 connected before the final
+touch; fresh WorkspaceAccounts.tsx HMR update confirmed at 14:48 Tehran.
+The latest native dev app remains running. Final >=100 MB inventory was empty;
+the 3 GB current Rust compiler cache is retained per the updated owner rule.
+No additional production build, temporary QA output or obsolete artifact was
+created during this verification-only continuation; reclaimed 0 bytes. Browser AX again showed only the expected no-Tauri-IPC empty state.
+CUA's macOS API still resolves apps by name/path/bundle ID with possible launch,
+not by existing debug PID, so native visual acceptance remains Review under the
+project's QA restriction. No installed production app was launched.
+
+# Hide Floating subsettings while disabled
+
+2026-11-28 · Implemented; native visual acceptance Review.
+
+Owner requested that Floating show no subordinate options while its master
+switch is off. Wrap its preview and Providers & limits together in the shared
+SettingsReveal, preserving the master switch and saved provider/window choices.
+Applied emil-design-eng and animate: reuse reversible 200ms state-indication
+collapse; inert/aria-hidden take effect immediately, keyboard/reduced motion
+remain instant. No new styles, dependencies, Rust, credential or release changes.
+DESIGN.md records the revised behavior. Updated the existing disabled-floating
+regression to assert hidden preview/options and preservation of choices on enable.
+
+TypeScript passed; all 551 Vitest tests / 49 files passed, production build and
+whitespace checks passed. Comparable production JS/CSS gzip increased 40 bytes
+versus the just-built 1.1.0 candidate. Dev restart succeeded: native build 0.50s,
+fresh debug PID 1328 left running. Vite returned HTTP 200 and served
+SettingsReveal open: preferences.enabled. Native WebKit PID 1389 connected
+before the final HMR touch. Native visual/focus/pointer checks in both themes
+and live browser DOM inspection were not available/performed; source and HMR
+are not visual acceptance. No production app was launched for QA.
+
+Owner check: dev tray → Settings → Display → Floating. Switch it off: only
+Show floating usage remains. Switch on: preview and providers return with saved
+selections. Keyboard and reduced motion should show the state immediately.
+
 # Orbilap 1.1.0 release preparation
 
 2026-11-28 · Done; published with owner-accepted native verification limits.
@@ -3231,3 +5066,52 @@ closed and open Appearance in Settings → Display; header should be 48px tall.
 Final restart: native dev build passed in 0.17s, fresh PID 84918 left running.
 Vite 5174 serves the updated token; native WebKit PID 84991 connected before
 touching surfaces.css for HMR verification.
+
+### Owner-requested artifact cleanup · 2026-11-29
+
+Removed regenerable Rust caches from `src-tauri/target/debug/{.fingerprint,build,deps,examples,incremental,bundle}`, the intermediate `debug/liborbilap_lib.rlib`, and superseded release/cross-architecture target directories. Preserved the running `target/debug/orbilap` byte-for-byte and all eight release-artifacts files. PID 1328 remained running; every release-artifacts checksum passed. The next native compilation will rebuild its removed caches.
+
+The portfolio cleanup reclaimed approximately 57 GiB in total; this is a whole-volume free-space delta, not a per-project measurement. Full deleted-path and protected-file evidence is recorded in Product Desk at `products/product-desk/maintenance/artifact-cleanup-2026-11-29.json`. No build or installation was performed.
+
+### Reduce build latency and reuse verified frontend output · 2026-11-29
+
+Implemented: `pnpm build` now fingerprints source/public assets, configuration, lockfiles, installed dependency metadata, Node and build environment; it reuses dist only when all output hashes match. Source/environment changes, missing files or output corruption force TypeScript/Vite. Added a test for invalidation, failure handling and receipt cleanup. Release uses ThinLTO and 16 codegen units; dev/test omit embedded debug symbols. Runtime, signing, updater trust, version and architecture scope are unchanged. Existing owner work was preserved.
+
+Measured on this Mac (ARM64, one local sample per run): Rust release compilation was 62.32 s with full LTO/one codegen unit and 38.05 s with the chosen settings after a release clean, about 39% less; a repeat was 15.48 s. These are Cargo compilation times, not total signed DMG creation times. A clean dev build did not improve (29.05 s vs 27.62 s); current-cache reuse was faster, so no cold-dev speedup is claimed. Frontend first/repeat commands measured 1.45/0.25 s. The stripped release executable increased from 5,287,448 to 11,325,000 bytes; installer size was not measured. Full LTO/16 and ThinLTO/one were also measured and rejected as slower. Concurrent source work and machine load limit benchmark comparability.
+
+Verification: TypeScript passed, all 553 latest UI tests passed, 21 script tests passed, locked/offline Rust tests passed (317 main tests; 10 intentionally ignored; 8 release tests and one auxiliary verifier), and locked/offline cargo check passed. The new dev tray app was restarted on port 5174. No new distribution, version bump, source commit or publication was performed by this task. After comparing profiles, removed the 8 GiB experiment cache and regenerated only current products. Keep the current compiler cache for repeat-build speed, while removing obsolete app/bundle copies and profile experiments.
+
+Timing, checks and limitations: `docs/verification/build-performance-2026-11-29/summary.json` and adjacent logs. Native compilation and localhost response are checked; this tooling change does not claim new manual UI acceptance.
+
+### Restore compact output and add fast test packaging · 2026-11-29
+
+The owner rejected the earlier binary-size tradeoff and requested release/security suites only for a new version or GitHub/public release. Changed the default release profile from ThinLTO/16 codegen units to full LTO/4 codegen units, retaining opt-level=s, panic=abort, dev/test symbol reduction and verified frontend reuse. The matched-source stripped executable decreased from 11,325,000 to 5,370,848 bytes. A real Tauri ARM64 packaged executable measured 5,356,208 bytes and its test ZIP 6,961,106 bytes, close to the pre-optimization size rather than twice as large.
+
+Implemented `pnpm build:test` for a same-version host-architecture app ZIP. It skips security audits, full unit/integration suites, the second architecture, DMG layout and updater publication. It retains changed-source compilation/typechecking and strict signature, CPU architecture, version and archive checks. A changed version relative to an available release-artifacts/latest.json is rejected; new-version/public release paths retain all required gates. The test ZIP replaces the previous one only after verification; failures preserve that previous archive. Generated app/staging/backup directories are removed, and a lock prevents overlapping test packagers. No production app is installed or launched.
+
+Packaging now preserves/restores Cargo's pre-strip linked executable and timestamp around the test bundling operation, leaving only the delivery copy stripped. The first explicit-target build took 53.14 s; the next took 36.60 s before this preservation change. Two unchanged full test-package runs after the change took 1.41 and 1.40 s, with the same 5.36 MB executable and 6.96 MB ZIP. These are local samples, not guaranteed timings after code/toolchain changes. The baseline host Cargo compile with full-LTO/4 took 36.94 s using previously available dependencies; this is not a clean-build comparison.
+
+Validation: focused build-test policy, changed-version guard, failure-preservation, staging cleanup and exact compiler-product/timestamp round-trip tests passed. Real test packaging verified the final ZIP digest, strict signatures, architecture and version; no extracted app or staging remained. Full security/regression suites were intentionally deferred per the owner's decision. Only the current test ZIP and concise verification report remain under local-test-artifacts. Prior published deliverables and source work were preserved. Detailed results are in docs/verification/compact-test-build-2026-11-29/summary.json. This section supersedes the earlier ThinLTO/16 selection and the claim that all test packages require a complete release gate.
+
+
+### Prepare owner-authorized Orbilap 1.1.1 · 2026-11-30
+
+Owner requested a fresh GitHub publication and tag, explicitly selected 1.1.1,
+and changed all future distribution to Apple Silicon only. Updated AGENTS.md,
+README, release/security instructions, local-test plan, release assembly and
+strict manifest verification. Intel/universal feeds and assets are rejected.
+Historical release evidence and provider host-integrity fallback definitions
+remain historical/internal implementation data, not a promise of Intel builds.
+
+Candidate includes accumulated Display/menu bar refinements, Floating removal,
+expiry sorting and account-scoped reset inventory prefetch. Updater key and
+provider credential protections are unchanged. TypeScript, 540 Vitest tests,
+24 script tests, 8 release regressions, locked/offline Cargo check and Rust tests
+passed (303 unit, 8 integration, auxiliary subprocess; 10 opt-in ignored).
+Fresh security gate passed for Apple Silicon. Comparable frontend gzip shrank
+247,091 → 244,330 bytes. Download-verification staging now cleans in finally.
+
+Release notes: docs/releases/1.1.1.md; security evidence and remaining manual
+verification: docs/releases/1.1.1.security.md. Native UI/actual upgrade limits
+require owner acceptance before public publication. Tagged packaging, draft
+verification, cleanup and public-download evidence will be recorded at completion.

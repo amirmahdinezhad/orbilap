@@ -17,6 +17,17 @@ const props = () => ({ accountId: profile.id, refreshKey: 0, onBusyChange: vi.fn
 beforeEach(() => { vi.clearAllMocks(); api.inventory.mockResolvedValue(inventory()); api.prepare.mockResolvedValue({ token: "review-1", credit, retry: false }); api.consume.mockResolvedValue({ code: "reset", windows_reset: 2 }); });
 afterEach(cleanup);
 
+it("paints prefetched inventory immediately and reloads after a refresh generation", async () => {
+  const initialData = inventory();
+  const view = render(<BankedResetSection {...props()} initialData={initialData} />);
+  expect(screen.getByRole("button", { name: "Use" })).toBeVisible();
+  expect(screen.queryByLabelText("Loading resets")).not.toBeInTheDocument();
+  expect(api.inventory).not.toHaveBeenCalled();
+  view.rerender(<BankedResetSection {...props()} initialData={initialData} refreshKey={1} />);
+  await screen.findByRole("button", { name: "Use" });
+  expect(api.inventory).toHaveBeenCalledTimes(1);
+});
+
 it("changes the same button to Confirm and spends only on a distinct activation", async () => {
   const user = userEvent.setup();
   render(<BankedResetSection {...props()} />);

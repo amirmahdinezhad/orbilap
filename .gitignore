@@ -39,3 +39,4 @@ coverage/
 .orbilap-*-qa.*
 release-artifacts/
 docs/verification/
+local-test-artifacts/
