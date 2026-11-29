@@ -13,8 +13,6 @@ export interface DisplayPrefs {
   compactRows: boolean;
   /** Re-read state + CLI status when the panel regains focus. */
   refreshOnFocus: boolean;
-  /** Check on launch and daily while running; downloads always require a click. */
-  checkUpdatesOnLaunch: boolean;
   /** Panel color scheme. `system` follows the OS. */
   theme: ThemeMode;
   /** Legacy serialized field retained for compatibility. */
@@ -44,7 +42,6 @@ export const DEFAULT_DISPLAY_PREFS: DisplayPrefs = {
   compactRows: false,
   // Panel opens show cached data instantly; refresh is manual or interval-only.
   refreshOnFocus: false,
-  checkUpdatesOnLaunch: true,
   theme: "dark",
   accent: DEFAULT_ACCENT,
   deadlineDisplay: "remaining",
@@ -75,10 +72,6 @@ export function loadDisplayPrefs(): DisplayPrefs {
         typeof parsed.refreshOnFocus === "boolean"
           ? parsed.refreshOnFocus
           : DEFAULT_DISPLAY_PREFS.refreshOnFocus,
-      checkUpdatesOnLaunch:
-        typeof parsed.checkUpdatesOnLaunch === "boolean"
-          ? parsed.checkUpdatesOnLaunch
-          : DEFAULT_DISPLAY_PREFS.checkUpdatesOnLaunch,
       theme: isThemeMode(parsed.theme) ? parsed.theme : DEFAULT_DISPLAY_PREFS.theme,
       accent: DEFAULT_ACCENT,
       // Deadlines always count down; ignore the retired date-mode preference.

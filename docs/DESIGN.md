@@ -2,6 +2,19 @@
 
 ## Current system
 
+Always-on update discovery (30 November 2026): remove the automatic-check
+switch and its row from Updates. Mount the updater on launch even when older
+preferences saved checkUpdatesOnLaunch=false. Ignore the retired preference,
+and omit it when saving validated preferences. Keep silent launch/daily checks,
+static unread dots, manual checking, version skipping, and explicit download and
+install actions. Applied emil-design-eng / animate: no new control or motion;
+reuse the existing update card, focus, busy locks and reduced-motion behavior.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Saved opt-out suppresses launch discovery | Discovery always runs | Owner requested always-on update checks |
+| Automatic-check switch below update card | Update card only | Remove the retired choice |
+
 Ready reset inventory and quiet balance action (30 November 2026): reset
 balance hover/press remains transparent with no shadow/scale; retain focus ring.
 Prefetch account-scoped inventory when quota confirms available resets. Deduplicate
@@ -882,8 +895,9 @@ gets a fresh dot; Skip applies only to that release, and manual checks can revea
 it again. Keep the dot outside label/glyph layout, pointer-inert and static in
 both themes. Preserve circular controls, focus, tab navigation and reduced motion.
 
-Check for updates automatically defaults on for missing preferences and preserves
-explicit opt-outs. Check on app launch and once per day while running, using
+Automatic update discovery is always enabled (owner decision, 30 November 2026).
+Remove its settings switch and ignore the retired saved opt-out. Check on app
+launch and once per day while running, using
 the existing signed updater feed. Background discovery is silent and never
 downloads or installs. Offline checks fail quietly and retain an existing offer.
 Download and Install & relaunch always require their separate explicit actions.
@@ -1386,8 +1400,8 @@ and explicit download/install actions. Check updates uses Orbilap’s Neat Icons
 Search glyph; busy actions retain the shared ring. Preserve tray-width controls,
 keyboard focus, pointer and reduced-motion behavior with no new motion.
 
-Updates explains that automatic checks do not download or install, below the
-Check for updates automatically switch. Preserve shared control behavior.
+Updates has no automatic-check switch or associated helper row. Automatic
+discovery never downloads or installs; retain explicit download/install actions.
 
 Updates uses the home card action material, foreground and hover feedback for
 the labeled Check updates action, with pill corners and a search icon

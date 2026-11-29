@@ -5151,3 +5151,142 @@ manually; it does not claim script enforcement is complete. Verification and
 publisher staging use finally cleanup; local-test staging already cleans itself.
 Owner dev check: open tray → Settings → Updates; confirm version 1.1.1, then
 exercise reset balance and Display settings. Never launch production for dev QA.
+
+
+### Diagnose missing production update dot · 2026-11-30
+
+Resolved as configuration: installed production app is 1.1.0 arm64; public
+unauthenticated feed offers 1.1.1 for darwin-aarch64. Read only the four named
+updater preference keys from the production WebKit LocalStorage database,
+without reading account/provider records. Saved checkUpdatesOnLaunch is false,
+so App intentionally does not mount the background updater before Settings is
+opened and SettingsModal intentionally skips automatic checks. No seen-version
+record was present; skipped version is the older 1.0.1, not 1.1.1.
+
+The existing regression for explicit automatic-check opt-out passed (one focused
+test; 20 unrelated tests excluded). No runtime/source, installed app or saved
+preference was changed. User action: Settings → Updates → enable Check for
+updates automatically, or Check updates once. Opening Updates acknowledges an
+available release and clears its unread dot; downloading/installing remain
+explicit actions. The setting's origin (manual choice or older persisted
+default) cannot be established from its saved value.
+
+Diagnosis validation: TypeScript passed; all 540 Vitest tests passed. Dev restart
+compiled successfully in 0.51s, fresh debug PID 10001, Vite HTTP 200 on 5174.
+Native visual QA not performed; no UI/source changed and the production process
+was not launched, stopped or modified by this diagnosis. Housekeeping: no files
+>=100 MB; retained current Cargo cache 6.2 GiB, active node_modules 176 MiB and
+latest verified release assets 14 MiB. Temporary test log removed after recording.
+
+
+### Always enable update discovery and remove its switch · 2026-11-30
+
+Implemented at the owner's explicit request. Removed the automatic-check row
+from Updates and retired checkUpdatesOnLaunch from validated display preferences.
+App always mounts the lazy SettingsModal updater on launch; its launch/daily
+effect no longer depends on a user setting. Legacy false values are ignored
+and disappear from the validated preferences on the next normal save. Existing
+manual checking, skip/seen-version behavior, silent background failures and
+explicit download/install steps remain. Updater feed/trust/IPC permissions and
+provider/account data are unchanged. Recorded policy in AGENTS.md and updated
+DESIGN.md, USAGE_PREFERENCES.md and RELEASING.md; historical notes are preserved.
+Applied emil-design-eng; animate decision: no new motion for a removed row.
+
+Regression: tests for legacy false storage initially failed on the original
+App/preference loader; after the change, the actual App launch-to-home-dot-to-
+Updates flow passes despite legacy false and confirms the switch is absent.
+Preference validation confirms the retired field is not resaved. Manual tests
+complete the mandatory initial automatic check before exercising manual actions.
+Focused suite passed 119 tests. Final TypeScript and full Vitest passed all
+540 tests / 49 files. Initial concurrent full run was terminated by dev:restart;
+its replacement after the restart completed successfully (20.19s, exit 0).
+24 script tests and security:check passed, with no npm vulnerabilities or secret
+findings and no supported macOS Rust findings; other-target advisory findings
+remain outside the Apple Silicon build tree as documented in release security
+evidence. Locked offline Cargo check/test passed (303 unit, 8 integration,
+auxiliary subprocess; 10 opt-in tests ignored). No live provider mutations.
+
+Production frontend compiled/typechecked successfully. Comparable prior/current
+JS/CSS: 862,050 → 861,545 bytes; gzip 244,330 → 244,153 bytes. Vite replaced
+superseded hashed assets in dist. Dev restart passed (native build 0.16s), fresh
+PID 21901 remains running, port 5174 responds. Served SettingsModal omits the
+removed label; App serves its unread callback. WebKit PID 21963 was connected
+before touching SettingsModal.tsx produced HMR at 01:37:17. Browser snapshot
+showed the expected missing-IPC fallback, then preview was closed. Native
+visual/focus/pointer/reduced-motion checks in both themes remain Review because
+the UI tool cannot guarantee attachment to the existing debug PID. Owner check:
+open the DEV tray panel → Settings → Updates; no automatic-check switch, checks
+run without opening Settings; download/install still require clicks.
+
+No packaged build, version bump, source commit, tag or publication was performed.
+The installed/public 1.1.1 remains the previously released binary; this change
+is currently local dev source. Inventory: no project-owned file >=100 MB;
+current compiler cache 6.2 GiB, active dependencies 176 MiB, latest published
+release assets 14 MiB retained for current use. No old bundle/staging copy was
+created. Temporary verification logs removed after recording concise evidence.
+
+
+### Enable dev Limit colors for owner preview · 2026-11-30
+
+Enabled warningColors=true only for the active workspace in the private dev
+settings, with dev stopped before an owner-only atomic write. Restarted the
+native dev app on 5174. Production preferences and source behavior unchanged.
+Red applies to selected limits below 15% remaining; actual quota was not altered.
+Configuration-only action; prior source validation remains recorded above.
+
+
+### Force current account red in dev for owner preview · 2026-11-30
+
+Owner explicitly requested unconditional red only in dev for the current account.
+Added ORBILAP_PREVIEW_RED_ACCOUNT, passed by the independent dev supervisor.
+Debug-only account_warning override uses existing WARNING_RED; the matching
+account ID is supplied privately in the dev process environment, never hardcoded.
+Quota, switching and stored account data are unchanged; release builds compile
+out the override. Normal dev:restart without the flag ends the preview.
+Applied emil-design-eng; no new motion per animate. Source typecheck, 540 Vitest
+tests, locked offline cargo check and Rust suite passed (303 unit, 8 integration,
+auxiliary subprocess; 10 opt-in ignored). Native dev PID 39069 has the matching
+preview flag and port 5174 responds. Native visual color confirmation remains
+for owner; no safe PID-attach UI tool is available. No production app launch,
+package, version bump or publication. No project file >=100 MB; retained current
+compiler cache ~6.2 GiB, active dependencies 176 MiB, latest verified artifacts
+14 MiB. Temporary test logs removed after recording; no package copies created.
+
+
+### Correct red preview to follow the live Codex account · 2026-11-30
+
+Owner reported the menu bar stayed neutral. The initial preview used a saved
+workspace menuBarAccountId, but codex_menu_bar_account follows the live profile
+active flag rather than that saved selection. Added active:<provider> matching
+inside the debug-only override and restarted with active:codex. This matches
+only the live Codex account and remains outside release builds. Added a
+synthetic regression proving stale saved ID does not match, active Codex does,
+and inactive/other-provider accounts do not. Existing explicit-ID mode retained.
+The observed production screen has not been inspected; visual acceptance remains
+with owner, and the initial stale-ID explanation is based on the selection
+contract rather than reading private credential data. No quota or login changed.
+
+Typecheck passed; 540 UI tests passed. Locked offline Cargo check and Rust
+suite passed (304 unit tests, 8 integration, auxiliary subprocess; 10 opt-in
+ignored). Native dev rebuild 4.40s, fresh PID 44003; its process environment
+confirms active:codex, Vite HTTP 200. No frontend source changed in this fix.
+No safe native PID-attach UI tool is available; owner should inspect the menu
+bar item marked DEV. Production remains unchanged. No files >=100 MB; current
+compiler cache ~6.4 GiB retained, no bundle/staging generated. Temporary test
+logs removed after recording.
+
+
+### Prepare owner-approved Orbilap 1.1.2 · 2026-11-30
+
+Owner confirmed the dev red preview, requested restoration to normal and explicitly
+approved a fresh GitHub release. Removed the temporary red-preview function,
+regression and supervisor environment forwarding entirely. Source is identical
+to the normal warning implementation; warningColors remains enabled only in dev
+workspace preferences. Selected patch 1.1.2 to deliver always-on updater discovery
+and removal of its obsolete switch/legacy opt-out. Signed updater behavior,
+explicit download/install, skip and seen-version logic remain. No provider data
+changes. English notes and synchronized manifests prepared; 540 UI, 24 script,
+8 release tests and locked Rust check/test passed; security gate passed for ARM64.
+Previous disclosed native UI/actual-upgrade limits remain and are documented in
+docs/releases/1.1.2.security.md; the owner requested publication after those
+limitations and the dev-only color inspection in this same chat.

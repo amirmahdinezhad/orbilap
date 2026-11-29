@@ -134,8 +134,8 @@ activation safeguards. Anthropic profile selection uses its CLI launch command.
 ## Manual login import
 
 Global settings → Updates restores manual checks, release notes, skipping,
-progress and install/relaunch. Automatic checks default on for missing preferences
-and preserve saved opt-outs. They run on launch and daily with Settings closed,
+progress and install/relaunch. Automatic checks are always enabled; the retired
+automatic-check switch and saved opt-out are ignored. They run on launch and daily with Settings closed,
 without downloading or installing. Unseen versions mark Settings and the Updates
 tab; opening Updates acknowledges that version persistently. Download and install
 remain separate explicit actions. Failed background checks stay quiet and retry

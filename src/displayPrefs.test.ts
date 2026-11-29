@@ -14,10 +14,13 @@ beforeEach(() => {
 });
 
 describe("displayPrefs", () => {
-  it("enables check-only discovery by default and preserves explicit opt-outs", () => {
-    expect(loadDisplayPrefs().checkUpdatesOnLaunch).toBe(true);
-    saveDisplayPrefs({ ...DEFAULT_DISPLAY_PREFS, checkUpdatesOnLaunch: false });
-    expect(loadDisplayPrefs().checkUpdatesOnLaunch).toBe(false);
+  it("discards the retired automatic-update opt-out on load and subsequent saves", () => {
+    localStorage.setItem(DISPLAY_PREFS_KEY, JSON.stringify({ ...DEFAULT_DISPLAY_PREFS, checkUpdatesOnLaunch: false, theme: "light" }));
+    const loaded = loadDisplayPrefs();
+    expect(loaded).not.toHaveProperty("checkUpdatesOnLaunch");
+    expect(loaded.theme).toBe("light");
+    saveDisplayPrefs(loaded);
+    expect(JSON.parse(localStorage.getItem(DISPLAY_PREFS_KEY)!)).not.toHaveProperty("checkUpdatesOnLaunch");
   });
   it("migrates retired deadline and clock modes to remaining and 24-hour time", () => {
     localStorage.setItem(DISPLAY_PREFS_KEY, JSON.stringify({ theme: "light", deadlineDisplay: "invalid", timeFormat: "invalid" }));

@@ -92,6 +92,14 @@
   must come from the exact tagged commit. Preserve uncommitted work and keep local account
   data, credentials, screenshots and QA recordings out of public commits.
 
+## Automatic update discovery
+
+Owner decision, 2026-11-30: automatic update discovery is always enabled on
+launch and daily while running. Do not restore its settings switch or honor the
+retired checkUpdatesOnLaunch=false preference. Discovery never downloads or
+installs; preserve explicit Download and Install & relaunch actions, signed
+updater verification, skipped versions and version-scoped unread dots.
+
 ## Dev stack (do not change ports)
 
 - After every completed change, run `pnpm run dev:restart` without waiting for

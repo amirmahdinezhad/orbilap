@@ -29,10 +29,9 @@ import { makeState } from "../test/fixtures";
 import { DEFAULT_DISPLAY_PREFS } from "../displayPrefs";
 import { SEEN_UPDATES_KEY } from "../updateNotices";
 
-function renderModal(initialState = makeState(), notify = vi.fn()) {
-  // Manual update scenarios opt out of launch checks; retain all other saved preferences.
-  localStorage.setItem("orbilap.displayPrefs", JSON.stringify({ ...DEFAULT_DISPLAY_PREFS,
-    ...JSON.parse(localStorage.getItem("orbilap.displayPrefs") ?? "{}"), checkUpdatesOnLaunch: false }));
+async function renderModal(initialState = makeState(), notify = vi.fn()) {
+  // Complete the mandatory launch check before exercising manual-check scenarios.
+  mockCheck.mockResolvedValueOnce(null);
   function SettingsHarness() {
     const [state, setState] = useState(initialState);
     return (
@@ -45,7 +44,10 @@ function renderModal(initialState = makeState(), notify = vi.fn()) {
       />
     );
   }
-  return render(<SettingsHarness />);
+  const view = render(<SettingsHarness />);
+  await act(async () => {});
+  mockCheck.mockClear();
+  return view;
 }
 
 async function openUpdatesTab(user: ReturnType<typeof userEvent.setup>) {
@@ -125,13 +127,11 @@ describe("SettingsModal updates", () => {
     expect(update.install).not.toHaveBeenCalled();
   });
 
-  it("keeps an explicit automatic-check opt-out and handles background failures quietly", async () => {
-    const notify = vi.fn(), unread = vi.fn();
-    const props = { open: false, onClose: vi.fn(), state: makeState(), onChanged: vi.fn(), notify, onUpdateUnreadChange: unread };
-    const view = render(<SettingsModal {...props} display={{ ...DEFAULT_DISPLAY_PREFS, checkUpdatesOnLaunch: false }} />);
-    expect(mockCheck).not.toHaveBeenCalled();
+  it("checks while closed despite a legacy opt-out and keeps background failures quiet", async () => {
+    localStorage.setItem("orbilap.displayPrefs", JSON.stringify({ checkUpdatesOnLaunch: false }));
     mockCheck.mockRejectedValueOnce(new Error("Offline"));
-    view.rerender(<SettingsModal {...props} display={DEFAULT_DISPLAY_PREFS} />);
+    const notify = vi.fn(), unread = vi.fn();
+    render(<SettingsModal open={false} onClose={vi.fn()} state={makeState()} onChanged={vi.fn()} notify={notify} onUpdateUnreadChange={unread} />);
     await waitFor(() => expect(mockCheck).toHaveBeenCalledTimes(1));
     expect(notify).not.toHaveBeenCalled();
     expect(unread).not.toHaveBeenCalledWith(true);
@@ -141,7 +141,7 @@ describe("SettingsModal updates", () => {
     const user = userEvent.setup(), notify = vi.fn();
     let resolveCheck!: (value: null) => void;
     mockCheck.mockReturnValue(new Promise<null>((resolve) => { resolveCheck = resolve; }));
-    const view = renderModal(makeState(), notify);
+    const view = await renderModal(makeState(), notify);
     await openUpdatesTab(user);
     expect(view.baseElement.querySelector(".update-status")).toBeNull();
     const button = screen.getByRole("button", { name: "Check for updates" });
@@ -164,7 +164,7 @@ describe("SettingsModal updates", () => {
     const user = userEvent.setup();
     mockCheck.mockResolvedValue(null);
     const notify = vi.fn();
-    renderModal(makeState(), notify);
+    await renderModal(makeState(), notify);
     await openUpdatesTab(user);
 
     expect(await screen.findByText("1.0.0")).toBeInTheDocument();
@@ -181,7 +181,7 @@ describe("SettingsModal updates", () => {
       body: "# Orbilap 9.9.9\n\n## Fixes\n\n- Bug fixes.\n- <script>plain text</script>",
     });
     const notify = vi.fn();
-    renderModal(makeState(), notify);
+    await renderModal(makeState(), notify);
     await openUpdatesTab(user);
 
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
@@ -210,7 +210,7 @@ describe("SettingsModal updates", () => {
     const user = userEvent.setup();
     mockCheck.mockResolvedValue(fakeUpdate());
     const notify = vi.fn();
-    renderModal(makeState(), notify);
+    await renderModal(makeState(), notify);
     await openUpdatesTab(user);
 
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
@@ -234,7 +234,7 @@ describe("SettingsModal updates", () => {
     const update = fakeUpdate();
     mockCheck.mockResolvedValue(update);
     const notify = vi.fn();
-    renderModal(makeState(), notify);
+    await renderModal(makeState(), notify);
     await openUpdatesTab(user);
 
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
@@ -252,9 +252,9 @@ describe("SettingsModal updates", () => {
 
   it("reports check failures only through notifications and allows retry", async () => {
     const user = userEvent.setup();
-    mockCheck.mockRejectedValueOnce(new Error("offline"));
     const notify = vi.fn();
-    renderModal(makeState(), notify);
+    await renderModal(makeState(), notify);
+    mockCheck.mockRejectedValueOnce(new Error("offline"));
     await openUpdatesTab(user);
 
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
@@ -273,7 +273,7 @@ describe("SettingsModal updates", () => {
     const { DEFAULT_DISPLAY_PREFS } = await import("../displayPrefs");
     render(<SettingsModal open={false} onClose={() => {}} state={makeState()}
       onChanged={() => {}} notify={() => {}}
-      display={{ ...DEFAULT_DISPLAY_PREFS, checkUpdatesOnLaunch: true }} />);
+      display={DEFAULT_DISPLAY_PREFS} />);
     await waitFor(() => expect(localStorage.getItem("orbilap.lastUpdateCheck")).toBeTruthy());
     expect(update.download).not.toHaveBeenCalled();
     expect(update.install).not.toHaveBeenCalled();
@@ -285,7 +285,7 @@ describe("SettingsModal updates", () => {
     update.download.mockRejectedValue(new Error("Download interrupted"));
     mockCheck.mockResolvedValue(update);
     const notify = vi.fn();
-    renderModal(makeState(), notify); await openUpdatesTab(user);
+    await renderModal(makeState(), notify); await openUpdatesTab(user);
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
     await user.click(await screen.findByRole("button", { name: "Download update" }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith("Download interrupted", "err"));
@@ -298,9 +298,9 @@ describe("SettingsModal updates", () => {
 
 
 describe("restored global settings tabs", () => {
-  it("hides retired deadline and clock controls, including with saved 12-hour time", () => {
+  it("hides retired deadline and clock controls, including with saved 12-hour time", async () => {
     localStorage.setItem("orbilap.displayPrefs", JSON.stringify({ ...DEFAULT_DISPLAY_PREFS, timeFormat: "12h" }));
-    renderModal();
+    await renderModal();
     for (const name of ["Deadline display", "Clock format"]) {
       expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
     }
@@ -310,7 +310,7 @@ describe("restored global settings tabs", () => {
     expect(screen.getByRole("radiogroup", { name: "Color theme" })).toBeVisible();
   });
   it("shows General and Updates, while keeping alerts and menu-bar settings in the workspace", async () => {
-    const user = userEvent.setup(); renderModal();
+    const user = userEvent.setup(); await renderModal();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["General", "Updates"]);
     expect(screen.queryByRole("tab", { name: "Alerts" })).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Launch at login" })).toBeInTheDocument();
@@ -321,7 +321,7 @@ describe("restored global settings tabs", () => {
     }
   });
   it("shows Theme in General and persists its changes", async () => {
-    const user = userEvent.setup(); renderModal();
+    const user = userEvent.setup(); await renderModal();
     expect(screen.queryByRole("tab", { name: "Display" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Theme" })).getAllByRole("radio")).toHaveLength(3);
     await user.click(screen.getByRole("radio", { name: "Light" }));
@@ -331,7 +331,7 @@ describe("restored global settings tabs", () => {
   it("saves launch behavior and refresh cadence from General", async () => {
     const { setSettings, setAppSettings } = await import("../api");
     vi.mocked(setSettings).mockResolvedValueOnce(makeState({ settings: { openAtLogin: true } }));
-    const user = userEvent.setup(); renderModal();
+    const user = userEvent.setup(); await renderModal();
     await user.click(screen.getByRole("switch", { name: "Launch at login" }));
     expect(setSettings).toHaveBeenCalledWith(true);
     await user.click(screen.getByRole("radio", { name: "120s" }));
@@ -339,12 +339,12 @@ describe("restored global settings tabs", () => {
     expect(screen.getByRole("radio", { name: "120s" })).toBeChecked();
   });
   it("resets global values without replacing workspaces or account preferences", async () => {
-    const { setAppSettings } = await import("../api"); const user = userEvent.setup(); renderModal();
+    const { setAppSettings } = await import("../api"); const user = userEvent.setup(); await renderModal();
     await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
     expect(setAppSettings).toHaveBeenCalledExactlyOnceWith({ refreshIntervalSecs: 60, usageShowRemaining: true, panelShortcut: { enabled: false, accelerator: "super+shift+KeyO" } });
   });
   it("supports keyboard navigation between tabs", async () => {
-    const user = userEvent.setup(); renderModal(); const general = screen.getByRole("tab", { name: "General" });
+    const user = userEvent.setup(); await renderModal(); const general = screen.getByRole("tab", { name: "General" });
     general.focus(); await user.keyboard("{ArrowRight}");
     const updates = screen.getByRole("tab", { name: "Updates" });
     expect(updates).toHaveFocus(); expect(updates).toHaveAttribute("aria-selected", "true");
@@ -354,7 +354,7 @@ describe("restored global settings tabs", () => {
   it("checks silently while closed and only downloads after the user's choice", async () => {
     const update = fakeUpdate(); mockCheck.mockResolvedValue(update);
     const { DEFAULT_DISPLAY_PREFS } = await import("../displayPrefs");
-    const props = { onClose: vi.fn(), state: makeState(), onChanged: vi.fn(), notify: vi.fn(), display: { ...DEFAULT_DISPLAY_PREFS, checkUpdatesOnLaunch: true } };
+    const props = { onClose: vi.fn(), state: makeState(), onChanged: vi.fn(), notify: vi.fn(), display: DEFAULT_DISPLAY_PREFS };
     const view = render(<SettingsModal {...props} open={false} />);
     await waitFor(() => expect(mockCheck).toHaveBeenCalledTimes(1));
     expect(update.download).not.toHaveBeenCalled();
@@ -372,7 +372,7 @@ describe("restored global settings tabs", () => {
   it("leaves the saved theme intact when a reset cannot be saved", async () => {
     const { setAppSettings } = await import("../api"); const user = userEvent.setup();
     localStorage.setItem("orbilap.displayPrefs", JSON.stringify({ theme: "light" }));
-    vi.mocked(setAppSettings).mockRejectedValueOnce(new Error("Save failed")); renderModal();
+    vi.mocked(setAppSettings).mockRejectedValueOnce(new Error("Save failed")); await renderModal();
     await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
     expect(document.documentElement.dataset.theme).toBe("light");
   });
@@ -381,7 +381,7 @@ describe("restored global settings tabs", () => {
 it("keeps quit in General and only quits after its explicit action", async () => {
   const { quitApp } = await import("../api");
   const user = userEvent.setup();
-  renderModal();
+  await renderModal();
   expect(quitApp).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Quit Orbilap" }));
   expect(quitApp).toHaveBeenCalledOnce();

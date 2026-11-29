@@ -428,7 +428,7 @@ export default function App() {
           </AccountSortProvider>
         )}
       </main>
-      <Suspense fallback={null}>{settingsOpen !== null || display.checkUpdatesOnLaunch || (import.meta.env.DEV && import.meta.env.VITE_ORBILAP_PREVIEW_UPDATE === "1") ? <SettingsModal
+      <Suspense fallback={null}><SettingsModal
         open={settingsOpen === true}
         onClose={() => setSettingsOpen(false)}
         state={state}
@@ -439,7 +439,7 @@ export default function App() {
         display={display}
         onDisplayChanged={setDisplay}
         onUpdateUnreadChange={setUpdateUnread}
-      /> : null}</Suspense>
+      /></Suspense>
       <Suspense fallback={null}><AppModal open={addOpen && !!workspace} onClose={() => setAddOpen(false)} title="Add account" cardClass="add-accounts-card" hasUnsavedChanges={importDraft.dirty} busy={importDraft.busy}>
         {workspace ? <AddAccountsPanel onAccountAdded={() => notify("Account added", "ok")} workspace={workspace} onSaved={imported} onStatusChange={setImportDraft} /> : null}
       </AppModal></Suspense>

@@ -251,7 +251,6 @@ export function SettingsModal({
 
   // This component remains mounted while Settings and the tray are closed.
   useEffect(() => {
-    if (!previewUpdate && !display.checkUpdatesOnLaunch) return;
     const dailyCheck = () => {
       const current = phaseRef.current;
       if (updateBusy.current || current.kind === "downloaded" || current.kind === "installing" || current.kind === "preview-installed") return;
@@ -260,7 +259,7 @@ export function SettingsModal({
     };
     dailyCheck(); const timer = window.setInterval(dailyCheck, 60_000);
     return () => window.clearInterval(timer);
-  }, [display.checkUpdatesOnLaunch, checkNow]);
+  }, [checkNow]);
 
   const skipVersion = useCallback(
     (version: string) => {
@@ -459,17 +458,6 @@ export function SettingsModal({
                   onDownload={downloadOnly}
                   onInstallRelaunch={installAndRelaunch}
                 />
-              </section>
-              <section className="settings-section settings-group">
-                <Row name="Check for updates automatically">
-                  <Toggle
-                    label="Check for updates automatically"
-                    selected={display.checkUpdatesOnLaunch}
-                    onChange={(v) =>
-                      setDisplay({ ...display, checkUpdatesOnLaunch: v })
-                    }
-                  />
-                </Row>
               </section>
             </TabsContent>
           </div>

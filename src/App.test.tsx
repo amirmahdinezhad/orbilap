@@ -1394,6 +1394,7 @@ it("returns to setup after deleting the last workspace without removing saved ac
 });
 
 it("guides an unread update from the home gear to Updates without downloading", async () => {
+  localStorage.setItem("orbilap.displayPrefs", JSON.stringify({ checkUpdatesOnLaunch: false }));
   const update = { version: "9.9.9", body: "A sample release.", download: vi.fn(), install: vi.fn() };
   appUpdates.check.mockResolvedValue(update);
   const user = userEvent.setup();
@@ -1402,11 +1403,13 @@ it("guides an unread update from the home gear to Updates without downloading", 
   expect(settings.querySelector(".update-dot")).not.toBeNull();
   await user.click(settings);
   expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("switch", { name: "Check for updates automatically" })).toBeNull();
   expect(screen.getByRole("tab", { name: "Updates · Update available" }).querySelector(".update-dot")).not.toBeNull();
   await user.keyboard("{Escape}");
   await user.click(await screen.findByRole("button", { name: "Settings · Update available" }));
   await user.click(screen.getByRole("tab", { name: "Updates · Update available" }));
   expect(await screen.findByRole("button", { name: "Download update" })).toBeVisible();
+  expect(screen.queryByRole("switch", { name: "Check for updates automatically" })).toBeNull();
   await waitFor(() => expect(screen.getByRole("tab", { name: "Updates" }).querySelector(".update-dot")).toBeNull());
   expect(screen.getByText("Version 9.9.9")).toBeVisible();
   expect(update.download).not.toHaveBeenCalled();
