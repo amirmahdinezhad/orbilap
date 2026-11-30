@@ -2,6 +2,22 @@
 
 ## Current system
 
+Loaded Antigravity menu-bar configuration (30 November 2026): saved quota access
+is independent of an active external login. Settings resolves a live member
+first, then a valid workspace activeAccounts.antigravity selection, then the
+sole saved workspace member. Do not choose arbitrarily among multiple members.
+Hide provider sections without a resolvable loaded account; omit the former
+No active account placeholder. Limit reads remain account scoped, and changing
+visible limits never activates a login. Native menu-bar runtime still follows
+the real active login; configuration does not establish one.
+Applied emil-design-eng / animate: reuse SettingsCard, limit controls and existing
+skeleton/focus/disabled/reduced-motion behavior; no new motion or tokens.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Loaded saved Google card, empty active-only settings section | Configure the loaded workspace account without activating it | Quota access does not require a shared active login |
+| Provider section with no eligible account | Section omitted | No empty provider blocks |
+
 Always-on update discovery (30 November 2026): remove the automatic-check
 switch and its row from Updates. Mount the updater on launch even when older
 preferences saved checkUpdatesOnLaunch=false. Ignore the retired preference,

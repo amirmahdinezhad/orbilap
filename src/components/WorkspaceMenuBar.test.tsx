@@ -75,8 +75,12 @@ it.each(["claude", "antigravity"] as const)("shows only the live %s account with
   view.rerender(<WorkspaceMenuBar {...props} {...members("one")} />);
   expect(await screen.findByRole("button", { name: "Show one Monthly limit" })).toBeInTheDocument();
   view.rerender(<WorkspaceMenuBar {...props} {...members("outsider")} />);
-  expect(screen.getByText(`No active ${provider === "claude" ? "Claude" : "Antigravity"} account.`)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: / limit$/ })).not.toBeInTheDocument();
+  if (provider === "antigravity") {
+    expect(await screen.findByRole("button", { name: "Show one Monthly limit" })).toBeInTheDocument();
+  } else {
+    expect(screen.queryByRole("group", { name: "Claude limits" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: / limit$/ })).not.toBeInTheDocument();
+  }
   expect(read.mock.calls.map(([id]) => id)).not.toContain("outsider");
 });
 
@@ -212,10 +216,10 @@ it("follows the live Codex account instead of a saved menu bar selection", async
   expect(await screen.findByRole("button", { name: "Show one Weekly limit" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Show two Monthly limit" })).not.toBeInTheDocument();
   view.rerender(<WorkspaceMenuBar {...props} workspace={workspace} accounts={[account("one"), account("two")]} />);
-  expect(screen.getByText("No active Codex account.")).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Codex limits" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /limit/ })).not.toBeInTheDocument();
   view.rerender(<WorkspaceMenuBar {...props} workspace={workspace} accounts={[account("one"), account("two"), { ...account("outside"), active: true }]} />);
-  expect(screen.getByText("No active Codex account.")).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Codex limits" })).not.toBeInTheDocument();
   expect(api.codexProfileQuota).not.toHaveBeenCalledWith("outside");
 });
 
@@ -294,4 +298,20 @@ it.each([ ["plus", "5-hour", "Weekly"], ["pro", "Weekly", "5-hour"] ])("defaults
   expect(screen.getByRole("button", { name: `Show one ${selected} limit` })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("switch", { name: "Show app logo" })).not.toBeChecked();
   expect(screen.getByRole("switch", { name: "Show provider logos" })).not.toBeChecked();
+});
+
+it("offers loaded Antigravity account limits without requiring an active external login", async () => {
+  api.antigravityAccountQuota.mockResolvedValue({ provider: "antigravity", windows: [{ window: "Gemini · Weekly", percent: 51 }] });
+  const workspace: Workspace = { id: "studio", name: "Studio", accent: "#007aff", accountIds: [], antigravityAccountIds: ["saved"], usage: { ...DEFAULT_WORKSPACE_USAGE, menuBarProviders: ["antigravity"] } };
+  render(<WorkspaceMenuBar workspace={workspace} app={DEFAULT_APP_SETTINGS} accounts={[]} claudeAccounts={[]} googleAccounts={[googleAccount("saved")]} busy={false} onSave={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "Show saved Gemini · Weekly limit" })).toBeVisible();
+  expect(screen.queryByText("No active Antigravity account.")).not.toBeInTheDocument();
+  expect(api.antigravityAccountQuota).toHaveBeenCalledWith("saved", true);
+});
+
+it("omits provider sections without an eligible loaded account", () => {
+  const workspace: Workspace = { id: "studio", name: "Studio", accent: "#007aff", accountIds: ["inactive"], antigravityAccountIds: ["missing"], usage: { ...DEFAULT_WORKSPACE_USAGE } };
+  render(<WorkspaceMenuBar workspace={workspace} app={DEFAULT_APP_SETTINGS} accounts={[account("inactive")]} claudeAccounts={[]} googleAccounts={[]} busy={false} onSave={vi.fn()} />);
+  expect(screen.queryByRole("group", { name: "Codex limits" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Antigravity limits" })).not.toBeInTheDocument();
 });

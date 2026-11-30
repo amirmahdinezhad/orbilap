@@ -20,7 +20,7 @@ Switch between saved Codex, Claude Code, and Antigravity accounts from your Macâ
 
 Orbilap supports macOS 12 or later.
 
-1. Download Orbilap for [Apple Silicon (M-series)](https://github.com/amirmahdinezhad/orbilap/releases/latest/download/Orbilap_1.1.2_aarch64.dmg), or browse [GitHub Releases](https://github.com/amirmahdinezhad/orbilap/releases). New releases support Apple Silicon Macs only; Intel support ended after 1.1.0.
+1. Download Orbilap for [Apple Silicon (M-series)](https://github.com/amirmahdinezhad/orbilap/releases/latest/download/Orbilap_1.1.3_aarch64.dmg), or browse [GitHub Releases](https://github.com/amirmahdinezhad/orbilap/releases). New releases support Apple Silicon Macs only; Intel support ended after 1.1.0.
 2. Open the DMG and drag **Orbilap.app** into **Applications**.
 3. Open Orbilap, create a workspace, and add your accounts.
 

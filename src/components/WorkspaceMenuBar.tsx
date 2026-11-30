@@ -141,22 +141,30 @@ function ProviderLimits({ group, account, workspace, app, busy, enabledProviders
   </div>;
 }
 
-/** Each selected provider follows its own active workspace login. */
+/** Settings can inspect saved Google quota without changing the external login. */
+function settingsAccountId(group: ProviderGroup, workspace: Workspace): string | null {
+  const active = activeProviderAccountId(group.id, workspace, group.items);
+  if (active || group.id !== "antigravity") return active;
+  const saved = workspace.usage.activeAccounts?.antigravity;
+  return group.items.find(account => account.id === saved)?.id ?? (group.items.length === 1 ? group.items[0].id : null);
+}
+
+/** Show only providers with a loaded, eligible account for limit configuration. */
 export function WorkspaceMenuBar({ workspace, app, accounts, claudeAccounts, googleAccounts, busy, onSave }: MenuBarProps) {
   const groups: ProviderGroup[] = [
     { id: "codex" as const, label: "Codex", items: accounts.filter((p) => workspace.accountIds.includes(p.id)) },
     { id: "claude" as const, label: "Claude", items: claudeAccounts.filter((p) => workspace.claudeAccountIds == null || workspace.claudeAccountIds.includes(p.id)) },
     { id: "antigravity" as const, label: "Antigravity", items: googleAccounts.filter((p) => workspace.antigravityAccountIds?.includes(p.id)) },
-  ].filter((group) => group.items.length > 0);
+  ].filter((group) => group.items.length > 0 && settingsAccountId(group, workspace) !== null);
   const legacy = groups.find((g) => g.id === workspace.usage.menuBarProvider) ?? groups[0];
   const selected = workspace.usage.menuBarProviders ?? (legacy ? [legacy.id] : []);
   const enabled = groups.filter((g) => selected.includes(g.id));
-  const exampleGroup = enabled.find((g) => activeProviderAccountId(g.id, workspace, g.items));
-  const account = exampleGroup?.items.find((p) => p.id === activeProviderAccountId(exampleGroup.id, workspace, exampleGroup.items));
+  const exampleGroup = enabled.find((g) => settingsAccountId(g, workspace));
+  const account = exampleGroup?.items.find((p) => p.id === settingsAccountId(exampleGroup, workspace));
   const prefs = exampleGroup?.id === "codex" && account ? codexAccountPreferences(app, account.id) : DEFAULT_CODEX_ACCOUNT_PREFERENCES;
   const showInitials = workspace.usage.showAccountName ?? prefs.showProfileLabel;
   const style = workspace.usage.menuBarStyle ?? "percentages";
-  if (!groups.length) return <p className="setting-note">Add an account to this workspace first.</p>;
+  if (!groups.length) return null;
   return <div className="workspace-menu-bar settings-flow" role="group" aria-label="Menu bar limits">
     <MenuBarAppearance style={style} provider={(exampleGroup ?? enabled[0] ?? groups[0]).id}
       initials={account ? accountInitials(account.name) : "AC"} showInitials={showInitials}
@@ -167,12 +175,12 @@ export function WorkspaceMenuBar({ workspace, app, accounts, claudeAccounts, goo
     <h3 className="settings-subtitle settings-section-title">Providers & limits</h3>
     <div className="menubar-providers" role="group" aria-label="Provider limits">
       {groups.map((group) => {
-        const activeId = activeProviderAccountId(group.id, workspace, group.items);
+        const activeId = settingsAccountId(group, workspace);
         const active = group.items.find((p) => p.id === activeId);
+        if (!active) return null;
         return <SettingsCard key={group.id} label={`${group.label} limits`}
           icon={<span className="menubar-provider-mark" aria-hidden="true" style={{ maskImage: `url(${PROVIDER_MARKS[group.id]})` }} />}>
-          {active ? <ProviderLimits key={JSON.stringify([workspace.id, active.id])} group={group} account={active} workspace={workspace} app={app} busy={busy} enabledProviders={selected} onSave={onSave} />
-            : <p className="setting-note">No active {group.label} account.</p>}
+          <ProviderLimits key={JSON.stringify([workspace.id, active.id])} group={group} account={active} workspace={workspace} app={app} busy={busy} enabledProviders={selected} onSave={onSave} />
         </SettingsCard>;
       })}
     </div>
