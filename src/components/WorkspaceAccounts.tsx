@@ -9,7 +9,7 @@ import { codexProfileQuota, prettyError, type QuotaSet } from "../api";
 import { codexAccountPreferences } from "../accountPrefs";
 import { BankedResetsIcon, KeyIcon, RefreshIcon } from "../icons";
 import { ProviderLogo } from "../logos";
-import { isSubscriptionExpired } from "../subscriptions";
+import { isSubscriptionExpired, subscriptionDeadline } from "../subscriptions";
 import type { AppSettings, CodexProfile, CodexProfilesState, Workspace } from "../types";
 import { Button } from "./ui/button";
 import { PlanBadge } from "./PlanBadge";
@@ -69,7 +69,7 @@ interface Props {
 export function WorkspaceAccounts({ workspace, profiles, app, quotas, busy, checkingId, switchingId, onManage, onActivate, onReconnect, revealAccountId, onRevealComplete }: Props) {
   const sorting = useAccountSorting();
   const accounts = useMemo(() => workspace.accountIds.map((id) => profiles?.profiles.find((p) => p.id === id)).filter((p): p is CodexProfile => !!p), [workspace.accountIds, profiles]);
-  const now = useAccountClock(accounts.map(account => account.subscription?.expiresAt));
+  const now = useAccountClock(accounts.map(account => subscriptionDeadline(account.subscription)));
   const visible = accounts.filter((p) => !isSubscriptionExpired(p.subscription, now));
   const loading = !profiles || visible.some((p) => p.connected && quotas[p.id] === undefined);
   const cards = useRef(new Map<string, HTMLElement>());

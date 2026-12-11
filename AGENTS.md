@@ -29,6 +29,20 @@
 
 ## Security and account data
 
+- Owner decision, 2026-12-11: automatically remove a saved ChatGPT account when
+  its provider-confirmed unpaid grace deadline has passed. Persist billing
+  evidence privately, bound to subject and account identity, so restarting or
+  failing authentication cannot resurrect it. Reuse the existing account cleanup
+  to remove credentials and workspace references. A regular billing date or an
+  expired sign-in alone still does not authorize removal; confirmed payment
+  resolution before cleanup cancels grace-based expiry.
+  For a legacy account the owner explicitly identifies as expired, an owner-only
+  `owner-expired.json` removal request in that account home may authorize the
+  existing cleanup without inventing missing provider evidence. Validate its
+  version/reason and subject/account identity; never match accounts by name in
+  runtime policy. Keep it outside source/build artifacts; cleanup removes it
+  with the account home. Record each explicit owner authorization privately.
+
 - For security or account-data changes, run `pnpm run test:security`,
   `pnpm run security:check`, and the locked Rust suite. Review the applicable
   attack surfaces in [docs/SECURITY.md](docs/SECURITY.md) and report what passed,

@@ -2,6 +2,34 @@
 
 ## Current system
 
+Expired grace cleanup (11 December 2026): at a provider-confirmed unpaid ChatGPT
+grace deadline, remove the account card and count immediately, then use the
+existing native cleanup loop to remove its saved connection and workspace
+references. Persist identity-bound billing and plan evidence so reopening with
+an expired session cannot restore an ended card. A regular billing date or an
+authentication error alone does not remove an account. A confirmed payment
+resolution before cleanup keeps it. Applied emil-design-eng and animate: reuse
+the home list and its existing background-removal/focus/reduced-motion behavior;
+no new controls, tokens or animation.
+For legacy records without saved billing evidence, an explicit owner-confirmed
+expiry request may drive the same cleanup. Bind it to the saved subject/account
+identity; never infer that authorization from a display name or old billing date.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Past grace account returns with Reconnect | Past unpaid grace account is removed | Owner requires permanent local cleanup after grace |
+| Plan/payment evidence lasts for one process | Private identity-bound evidence survives restart | Failed reads cannot revive ended accounts |
+
+Provider status alignment (5 December 2026): the shared SettingsCard body has
+the same 32px minimum height as its icon rail and centers short content vertically.
+Multiline limit choices retain their natural height and the icon stays aligned
+with the first row. Reuse existing home material, type and spacing in both themes.
+Applied emil-design-eng: static alignment only; no interaction or motion change.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Short status text starts above the icon center | Status text centered in the 32px rail | Align the empty-limit message with its provider logo |
+
 Loaded Antigravity menu-bar configuration (30 November 2026): saved quota access
 is independent of an active external login. Settings resolves a live member
 first, then a valid workspace activeAccounts.antigravity selection, then the
@@ -1363,7 +1391,8 @@ accessible description. Reuse shared controls and focus behavior at tray width;
 this static correction adds no motion.
 
 Account lists keep saved accounts after their billing date. Only provider-confirmed
-ended subscription access permits automatic hiding or cleanup. Unknown state,
+ended subscription access or a confirmed unpaid ChatGPT grace deadline permits
+automatic hiding or cleanup (owner decision, 11 December 2026). Unknown state,
 expired sign-in sessions and temporary usage limits retain the account. Billing
 dates remain visible for reference and sorting. This data correction adds no motion;
 reuse the home controls, focus, pointer and reduced-motion behavior.

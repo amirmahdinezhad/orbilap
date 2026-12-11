@@ -38,6 +38,27 @@ it("rejects a delayed quota response after switching workspace", async () => {
   expect(screen.getByRole("status")).not.toHaveTextContent('"old"');
 });
 
+it.each([false, true])("removes a grace-ended card at the deadline with disconnected=%s", async disconnected => {
+  const { WorkspaceAccounts } = await import("./WorkspaceAccounts");
+  const { DEFAULT_APP_SETTINGS, DEFAULT_WORKSPACE_USAGE } = await import("../types");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-11T12:00:00Z"));
+  try {
+    const ending = { ...profile("ending"), connected: !disconnected, subscription: { id: "chatgpt", service: "ChatGPT", plan: "plus",
+      expiresAt: "2099-01-01T00:00:00Z", billing: { paymentRequired: true, gracePeriodEndsAt: "2026-12-11T12:00:01Z", checkedAt: "2026-12-11T11:00:00Z" } } };
+    const workspace = { id: "grace", name: "Grace", accent: "#007aff", accountIds: ["ending", "working"], usage: DEFAULT_WORKSPACE_USAGE };
+    render(<WorkspaceAccounts workspace={workspace} app={DEFAULT_APP_SETTINGS}
+      profiles={{ profiles: [ending, profile("working")], activeProfileId: null, canImport: false, switchError: null }}
+      quotas={ready("ending", "working")} busy={false} onManage={vi.fn()} onActivate={vi.fn()} />);
+    await act(async () => {});
+    expect(screen.getByRole("article", { name: "ending account" })).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.queryByRole("article", { name: "ending account" })).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "working account" })).toBeVisible();
+    expect(screen.getByLabelText("1 Codex account")).toHaveTextContent("1");
+  } finally { cleanup(); vi.useRealTimers(); }
+});
+
 it("shows the live active account, no switch action for the live account, and one provider logo", async () => {
   const { WorkspaceAccounts } = await import("./WorkspaceAccounts");
   const { DEFAULT_APP_SETTINGS, DEFAULT_WORKSPACE_USAGE } = await import("../types");

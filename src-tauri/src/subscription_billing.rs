@@ -5,7 +5,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, io::Read, sync::{LazyLock, Mutex}, time::{Duration, Instant}};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 pub(crate) struct Snapshot {
     pub billing: SubscriptionBilling,
     pub active_until: Option<String>,
@@ -98,10 +98,22 @@ fn access_token_hash(raw: &Value) -> Option<[u8; 32]> {
     Some(Sha256::digest(token.as_bytes()).into())
 }
 
-pub(crate) fn live_plan_is_free(raw: &Value) -> bool {
-    identity(raw).is_some_and(|key| {
-        LIVE_PLANS.lock().is_ok_and(|plans| plans.get(&key).is_some_and(|plan| plan.free))
-    })
+/// None means no confirmed observation, not a renewed paid subscription.
+pub(crate) fn live_plan_free(raw: &Value) -> Option<bool> {
+    LIVE_PLANS.lock().ok()?.get(&identity(raw)?).map(|plan| plan.free)
+}
+
+#[cfg(test)]
+pub(crate) fn forget_cached_state(raw: &Value) {
+    if let Some(key) = identity(raw) {
+        LIVE_PLANS.lock().unwrap().remove(&key);
+        CACHE.0.lock().unwrap().remove(&key);
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn cache_test_billing(raw: &Value, payload: &Value) {
+    CACHE.read(identity(raw).unwrap(), access_token_hash(raw).unwrap(), true, || parse(payload));
 }
 
 pub(crate) fn live_plan_is_fresh(raw: &Value) -> bool {

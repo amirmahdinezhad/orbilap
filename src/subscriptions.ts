@@ -55,9 +55,11 @@ const PLANS: Record<string, Record<string, [string, number | null, PlanTier]>> =
   antigravity: GOOGLE_PLANS,
 };
 
-/** Hide only provider-confirmed ended access; billing dates alone never prove it. */
-export function isSubscriptionExpired(subscription: Subscription | null | undefined, _now?: number): boolean {
-  return subscription?.status === "expired";
+/** Confirmed unpaid ChatGPT grace deadlines end access; ordinary billing dates do not. */
+export function isSubscriptionExpired(subscription: Subscription | null | undefined, now = Date.now()): boolean {
+  return subscription?.status === "expired" || (subscription?.id === "chatgpt"
+    && subscription.billing?.paymentRequired === true
+    && Date.parse(subscription.billing.gracePeriodEndsAt ?? "") <= now);
 }
 
 /** Known plans get a consistent value tier; new plans preserve the provider's label. */

@@ -19,7 +19,7 @@ import { PROVIDER_NAMES } from "../providerSetup";
 import { DEFAULT_APP_SETTINGS, type UsageAppearance } from "../types";
 import { remainingPercent, usageColor, usagePace } from "../usage";
 import { PlanBadge } from "./PlanBadge";
-import { accountSubscription, isSubscriptionExpired, type Subscription } from "../subscriptions";
+import { accountSubscription, isSubscriptionExpired, subscriptionDeadline, type Subscription } from "../subscriptions";
 import type { ClaudeProfile } from "../types";
 import { Skeleton, SkeletonText } from "./ui/skeleton";
 import { LiveAccountUsage } from "./LiveAccountUsage";
@@ -107,7 +107,7 @@ export function CliProviders({
   const quotaKey = JSON.stringify([refreshKey, claudeAccounts.map(account => account.id)]);
   const quotas = loadedQuotas.key === quotaKey ? loadedQuotas.quotas : {};
   const now = useAccountClock([
-    ...(statuses ?? []).flatMap(status => providerSubscriptions(status).map(subscription => subscription.expiresAt)),
+    ...(statuses ?? []).flatMap(status => providerSubscriptions(status).map(subscriptionDeadline)),
     ...claudeAccounts.map(account => account.subscription?.expiresAt),
   ]);
   if (!statuses && !claudeAccounts.length) return null;

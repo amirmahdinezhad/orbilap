@@ -19,7 +19,7 @@ pub struct Subscription {
     pub billing: Option<SubscriptionBilling>,
 }
 
-/// Read-only payment evidence; never authorizes deleting credentials.
+/// Provider payment evidence; an unpaid grace deadline authorizes owner-requested cleanup.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubscriptionBilling {
@@ -45,10 +45,18 @@ impl Subscription {
         }
     }
 
-    /// Only provider-confirmed ended access permits deleting a saved connection.
-    /// A billing date can be stale or precede renewal/grace access; it is display metadata.
+    /// Owner policy: confirmed unpaid ChatGPT grace deadlines end the saved connection.
+    /// Ordinary billing dates and token expiry still do not establish ended access.
     pub fn is_expired(&self) -> bool {
-        self.status.as_deref() == Some("expired")
+        self.is_expired_at(time::OffsetDateTime::now_utc())
+    }
+
+    fn is_expired_at(&self, now: time::OffsetDateTime) -> bool {
+        self.status.as_deref() == Some("expired") || (self.id == "chatgpt"
+            && self.billing.as_ref().is_some_and(|billing| billing.payment_required
+                && billing.grace_period_ends_at.as_deref()
+                    .and_then(|date| crate::timestamps::parse_rfc3339(date).ok())
+                    .is_some_and(|deadline| deadline <= now)))
     }
 }
 
@@ -234,8 +242,27 @@ mod tests {
         subscription.status = None;
         subscription.billing = Some(SubscriptionBilling { payment_required: true,
             payment_due_at: None, grace_period_ends_at: Some("2000-01-01T00:00:00Z".into()), checked_at: "2026-11-14T12:00:00Z".into() });
-        assert!(!subscription.is_expired());
-        assert!(subscription.is_paid());
+        assert!(subscription.is_expired());
+        assert!(!subscription.is_paid());
+    }
+
+    #[test]
+    fn confirmed_unpaid_grace_ends_at_its_exact_deadline_but_renewal_and_unknown_dates_do_not() {
+        let now = crate::timestamps::parse_rfc3339("2026-12-11T12:00:00Z").unwrap();
+        let mut subscription = chatgpt(&json!({"https://api.openai.com/auth": {
+            "chatgpt_plan_type":"plus", "chatgpt_subscription_active_until":"2099-01-01T00:00:00Z"
+        }}));
+        subscription.billing = Some(SubscriptionBilling { payment_required: true, payment_due_at: None,
+            grace_period_ends_at: Some("2026-12-11T15:30:00+03:30".into()), checked_at: "2026-12-10T12:00:00Z".into() });
+        assert!(!subscription.is_expired_at(now - time::Duration::nanoseconds(1)));
+        assert!(subscription.is_expired_at(now));
+        subscription.billing.as_mut().unwrap().payment_required = false;
+        assert!(!subscription.is_expired_at(now));
+        subscription.billing.as_mut().unwrap().payment_required = true;
+        subscription.billing.as_mut().unwrap().grace_period_ends_at = Some("invalid".into());
+        assert!(!subscription.is_expired_at(now));
+        subscription.billing.as_mut().unwrap().grace_period_ends_at = None;
+        assert!(!subscription.is_expired_at(now));
     }
 
     #[test]

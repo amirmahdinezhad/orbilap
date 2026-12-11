@@ -58,4 +58,17 @@ describe("subscription presentation", () => {
     expect(accountSubscription("codex", "ChatGPT", "account_123")?.plan).toBeNull();
     expect(accountSubscription("codex", "API key", "plus")).toBeNull();
   });
+
+  it("ends ChatGPT access at a confirmed unpaid grace deadline, independently of token or plan dates", () => {
+    const now = Date.parse("2026-12-11T12:00:00Z");
+    const subscription = { id: "chatgpt", service: "ChatGPT", plan: "plus", status: "active" as const,
+      expiresAt: "2099-01-01T00:00:00Z", billing: { paymentRequired: true,
+        gracePeriodEndsAt: "2026-12-11T12:00:00Z", checkedAt: "2026-12-10T12:00:00Z" } };
+    expect(isSubscriptionExpired(subscription, now - 1)).toBe(false);
+    expect(isSubscriptionExpired(subscription, now)).toBe(true);
+    expect(isSubscriptionExpired(subscription, now + 1)).toBe(true);
+    expect(isSubscriptionExpired({ ...subscription, billing: { ...subscription.billing, paymentRequired: false } }, now)).toBe(false);
+    expect(isSubscriptionExpired({ ...subscription, billing: { ...subscription.billing, gracePeriodEndsAt: "invalid" } }, now)).toBe(false);
+    expect(isSubscriptionExpired({ ...subscription, billing: { ...subscription.billing, gracePeriodEndsAt: null } }, now)).toBe(false);
+  });
 });

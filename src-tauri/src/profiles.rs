@@ -28,6 +28,23 @@ struct Profile {
     /// Explicit file replacements win over the old active-account snapshot.
     #[serde(default)]
     needs_activation: bool,
+    /// Identity-bound provider evidence survives restart and failed usage reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verified_plan: Option<VerifiedPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verified_billing: Option<VerifiedBilling>,
+}
+
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
+struct VerifiedPlan {
+    identity: String,
+    free: bool,
+}
+
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
+struct VerifiedBilling {
+    identity: String,
+    snapshot: subscription_billing::Snapshot,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -99,6 +116,13 @@ struct Login {
 }
 
 impl Login {
+    fn plan_is_free(&self, profile: &Profile) -> bool {
+        subscription_billing::live_plan_free(&self.raw).or_else(|| {
+            let identity = self.identity.reset_key().ok()?;
+            profile.verified_plan.as_ref().filter(|plan| plan.identity == identity).map(|plan| plan.free)
+        }) == Some(true)
+    }
+
     fn require_current_subscription(&self) -> Result<(), String> {
         if self.subscription.is_expired() {
             return Err("This ChatGPT subscription has expired.".into());
@@ -179,6 +203,29 @@ fn read_login(path: &Path) -> Result<Option<Login>, String> {
     let value = serde_json::from_slice(&raw)
         .map_err(|_| "Codex credentials are invalid. Sign in again.")?;
     parse_login(value).map(Some)
+}
+
+/// A private, explicit owner removal request can reconcile legacy accounts whose
+/// provider billing evidence was never saved. Never infer it from a label/date.
+fn owner_expiry_requested(home: &Path, identity: &str) -> bool {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)] {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let Ok(file) = options.open(home.join("owner-expired.json")) else { return false; };
+    let Ok(metadata) = file.metadata() else { return false; };
+    if !metadata.is_file() || metadata.len() > 1024 { return false; }
+    #[cfg(unix)] {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.uid() != unsafe { libc::geteuid() } || metadata.mode() & 0o077 != 0 { return false; }
+    }
+    let mut bytes = Vec::new();
+    if file.take(1025).read_to_end(&mut bytes).is_err() || bytes.len() > 1024 { return false; }
+    let Ok(request) = serde_json::from_slice::<Value>(&bytes) else { return false; };
+    request["version"] == 1 && request["identity"].as_str() == Some(identity)
+        && request["reason"] == "owner-confirmed-expired"
 }
 
 pub(crate) const MAX_IMPORT_BYTES: usize = 256 * 1024;
@@ -395,7 +442,19 @@ impl Repository {
     }
 
     fn login(&self, profile: &Profile) -> Result<Option<Login>, String> {
-        read_login(&self.home(&profile.id)?.join("auth.json"))
+        let Some(mut login) = read_login(&self.home(&profile.id)?.join("auth.json"))? else { return Ok(None); };
+        let identity = login.identity.reset_key()?;
+        let snapshot = subscription_billing::cached(&login.raw).or_else(|| {
+            profile.verified_billing.as_ref().filter(|evidence| evidence.identity == identity).map(|evidence| evidence.snapshot.clone())
+        });
+        if let Some(snapshot) = snapshot {
+            login.subscription.billing = Some(snapshot.billing);
+            if snapshot.active_until.is_some() { login.subscription.expires_at = snapshot.active_until; }
+        }
+        if owner_expiry_requested(&self.home(&profile.id)?, &identity) {
+            login.subscription.status = Some("expired".into());
+        }
+        Ok(Some(login))
     }
 
     fn has_pending_replacement(&self, profile: &Profile) -> bool {
@@ -433,7 +492,7 @@ impl Repository {
     }
 
     fn build_state(&self, hide_free_plans: bool) -> Result<ProfilesState, String> {
-        let index = self.index()?;
+        let mut index = self.index()?;
         let switch_error = self.switch_error();
         let current = if switch_error.is_none() {
             self.current().ok().flatten()
@@ -442,13 +501,33 @@ impl Repository {
         };
         // A fresh CLI token rotation wins over a saved snapshot of that account.
         self.sync_current(&index, current.as_ref())?;
+        let mut changed = false;
+        for profile in &mut index.profiles {
+            if let Some(login) = self.login(profile).ok().flatten() {
+                if let Some(free) = subscription_billing::live_plan_free(&login.raw) {
+                    let observation = VerifiedPlan { identity: login.identity.reset_key()?, free };
+                    if profile.verified_plan.as_ref() != Some(&observation) {
+                        profile.verified_plan = Some(observation);
+                        changed = true;
+                    }
+                }
+                if let Some(snapshot) = subscription_billing::cached(&login.raw) {
+                    let evidence = VerifiedBilling { identity: login.identity.reset_key()?, snapshot };
+                    if profile.verified_billing.as_ref() != Some(&evidence) {
+                        profile.verified_billing = Some(evidence);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if changed { self.save(&index)?; }
         let mut profiles = Vec::new();
         let mut identities: Vec<(Identity, String)> = Vec::new();
         for p in &index.profiles {
             let login = self.login(p).ok().flatten();
             if index.is_pending_removal(&p.id)
                 || login.as_ref().is_some_and(|login| login.subscription.is_expired()
-                    || (hide_free_plans && subscription_billing::live_plan_is_free(&login.raw)))
+                    || (hide_free_plans && login.plan_is_free(p)))
             {
                 continue;
             }
@@ -470,10 +549,8 @@ impl Repository {
                 plan: login.as_ref().and_then(|l| l.plan.clone()),
                 subscription: login.as_ref().map(|login| {
                     let mut subscription = login.subscription.clone();
-                    if let Some(snapshot) = subscription_billing::cached(&login.raw) {
-                        subscription.billing = Some(snapshot.billing);
-                        if snapshot.active_until.is_some() { subscription.expires_at = snapshot.active_until; }
-                    }
+                    // Mutation responses also omit ended paid access in the UI.
+                    if login.plan_is_free(p) { subscription.status = Some("expired".into()); }
                     subscription
                 }),
                 connected,
@@ -490,11 +567,16 @@ impl Repository {
             }
         }
         let active_profile_id = profiles.iter().find(|p| p.active).map(|p| p.id.clone());
+        let can_import = current.is_some_and(|login| {
+            let free = subscription_billing::live_plan_free(&login.raw).unwrap_or_else(|| {
+                index.profiles.iter().any(|profile| login.plan_is_free(profile))
+            });
+            !login.subscription.is_expired() && (!hide_free_plans || !free)
+        });
         Ok(ProfilesState {
             profiles,
             active_profile_id,
-            can_import: current.is_some_and(|login| !login.subscription.is_expired()
-                && (!hide_free_plans || !subscription_billing::live_plan_is_free(&login.raw))),
+            can_import,
             desktop_installed: codex_desktop_installed(),
             cli_installed: crate::cli::which_binary("codex").is_some(),
             switch_error,
@@ -598,6 +680,8 @@ impl Repository {
             provider_name: None,
             created_at: Some(crate::timestamps::now_rfc3339()),
             needs_activation: false,
+            verified_plan: None,
+            verified_billing: None,
         };
         private_dir(&self.root)?;
         let home = self.home(&profile.id)?;
@@ -653,6 +737,8 @@ impl Repository {
                 provider_name: None,
                 created_at: Some(crate::timestamps::now_rfc3339()),
                 needs_activation: true,
+                verified_plan: None,
+                verified_billing: None,
             }
         };
 
@@ -785,7 +871,9 @@ impl Repository {
                     name_is_custom: Some(true),
                     provider_name: None,
                     created_at: Some(crate::timestamps::now_rfc3339()),
-            needs_activation: false,
+                    needs_activation: false,
+                    verified_plan: None,
+                    verified_billing: None,
                 };
                 let home = self.home(&previous.id)?;
                 private_dir(&home)?;
@@ -1478,6 +1566,156 @@ mod tests {
     }
 
     #[test]
+    fn owner_confirmed_legacy_expiry_removes_the_account_without_billing_metadata() {
+        let f = Fixture::new();
+        let repo = &f.repository;
+        let ended = repo.create("Legacy expired account", false).unwrap().profiles.remove(0).id;
+        let working = repo.create("Working account", false).unwrap().profiles.remove(1).id;
+        f.connect(&ended, "owner-expired-fixture", "old-session");
+        f.connect(&working, "owner-working-fixture", "working-session");
+        let home = repo.home(&ended).unwrap();
+        let login = repo.login(&repo.index().unwrap().profiles[0]).unwrap().unwrap();
+        assert!(login.subscription.billing.is_none());
+        assert_eq!(repo.panel_state().unwrap().profiles.len(), 2);
+        write_private(&home.join("owner-expired.json"), &json!({
+            "version":1, "identity":login.identity.reset_key().unwrap(), "reason":"owner-confirmed-expired"
+        })).unwrap();
+        assert_eq!(repo.panel_state().unwrap().profiles.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec![working.as_str()]);
+        let mut removed = vec![];
+        assert_eq!(repo.purge_expired(None, |id, _| { removed.push(id.to_owned()); Ok(()) }).unwrap(), (vec![working.clone()], true));
+        assert_eq!(removed, vec![ended]);
+        assert!(!home.exists());
+        assert_eq!(repo.purge_expired(None, |_, _| panic!("removal must not repeat")).unwrap(), (vec![working], false));
+    }
+
+    #[test]
+    fn legacy_expiry_requests_reject_other_identities_malformed_files_and_links() {
+        let f = Fixture::new();
+        let home = &f.repository.codex_home;
+        let path = home.join("owner-expired.json");
+        let request = json!({"version":1,"identity":"expected-identity","reason":"owner-confirmed-expired"});
+        write_private(&path, &request).unwrap();
+        assert!(owner_expiry_requested(home, "expected-identity"));
+        assert!(!owner_expiry_requested(home, "another-identity"));
+        for invalid in [json!({}), json!({"version":2,"identity":"expected-identity","reason":"owner-confirmed-expired"}),
+            json!({"version":1,"identity":"expected-identity","reason":"unknown"})] {
+            write_private(&path, &invalid).unwrap();
+            assert!(!owner_expiry_requested(home, "expected-identity"));
+        }
+        fs::write(&path, vec![b' '; 1025]).unwrap();
+        assert!(!owner_expiry_requested(home, "expected-identity"));
+        #[cfg(unix)] {
+            use std::os::unix::{fs::{symlink, PermissionsExt}};
+            write_private(&path, &request).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(!owner_expiry_requested(home, "expected-identity"));
+            fs::remove_file(&path).unwrap();
+            let target = home.join("other.json");
+            write_private(&target, &request).unwrap();
+            symlink(&target, &path).unwrap();
+            assert!(!owner_expiry_requested(home, "expected-identity"));
+            assert!(target.is_file());
+        }
+    }
+
+    #[test]
+    fn passed_grace_is_removed_after_restart_even_when_session_checks_fail() {
+        let f = Fixture::new();
+        let repo = &f.repository;
+        let ended = repo.create("Ended grace", false).unwrap().profiles.remove(0).id;
+        let working = repo.create("Working account", false).unwrap().profiles.remove(1).id;
+        f.connect(&ended, "ended-grace-fixture", "expired-session");
+        f.connect(&working, "working-grace-fixture", "working-session");
+        let home = repo.home(&ended).unwrap();
+        let auth = repo.login(&repo.index().unwrap().profiles[0]).unwrap().unwrap().raw;
+        subscription_billing::cache_test_billing(&auth, &json!({"is_delinquent":true,
+            "grace_period_end_timestamp":"2000-01-01T00:00:00Z", "active_until":"2099-01-01T00:00:00Z"}));
+        crate::quota::codex_quota_from_payload(&auth, std::time::Instant::now(), &json!({"plan_type":"plus"}));
+        assert_eq!(repo.panel_state().unwrap().profiles.len(), 1);
+        subscription_billing::forget_cached_state(&auth);
+        subscription_billing::cache_test_billing(&auth, &Value::Null);
+        assert_eq!(repo.panel_state().unwrap().profiles.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec![working.as_str()]);
+        assert!(!repo.purge_expired(Some(&ended), |_, _| panic!("a pending sign-in must finish first")).unwrap().1);
+        assert!(home.exists());
+        let mut forgotten = vec![];
+        assert_eq!(repo.purge_expired(None, |id, _| { forgotten.push(id.to_owned()); Ok(()) }).unwrap(), (vec![working.clone()], true));
+        assert_eq!(forgotten, vec![ended.clone()]);
+        assert!(!home.exists());
+        assert_eq!(repo.purge_expired(None, |_, _| panic!("cleanup must be idempotent")).unwrap(), (vec![working], false));
+        assert!(repo.state().unwrap().profiles.iter().all(|p| p.id != ended));
+    }
+
+    #[test]
+    fn grace_evidence_is_identity_bound_and_confirmed_payment_cancels_cleanup() {
+        let f = Fixture::new();
+        let repo = &f.repository;
+        let id = repo.create("Billing evidence", false).unwrap().profiles.remove(0).id;
+        let auth = login("billing-evidence-fixture", "workspace", "saved-session");
+        let path = repo.home(&id).unwrap().join("auth.json");
+        write_private(&path, &auth).unwrap();
+        subscription_billing::cache_test_billing(&auth, &json!({"is_delinquent":true,
+            "grace_period_end_timestamp":"2000-01-01T00:00:00Z"}));
+        assert!(repo.panel_state().unwrap().profiles.is_empty());
+        subscription_billing::forget_cached_state(&auth);
+        for other in [login("other-billing-subject", "workspace", "other"), login("billing-evidence-fixture", "other-workspace", "other")] {
+            write_private(&path, &other).unwrap();
+            assert_eq!(repo.panel_state().unwrap().profiles.len(), 1);
+            assert!(!repo.purge_expired(None, |_, _| panic!("unrelated identity must survive")).unwrap().1);
+        }
+        write_private(&path, &auth).unwrap();
+        subscription_billing::cache_test_billing(&auth, &json!({"is_delinquent":false}));
+        assert_eq!(repo.panel_state().unwrap().profiles.len(), 1);
+        subscription_billing::forget_cached_state(&auth);
+        assert!(!repo.purge_expired(None, |_, _| panic!("resolved payment must survive")).unwrap().1);
+        assert!(path.is_file());
+        let billing = repo.state().unwrap().profiles.remove(0).subscription.unwrap().billing.unwrap();
+        assert!(!billing.payment_required);
+    }
+
+    #[test]
+    fn hidden_free_account_stays_hidden_after_restart_and_failed_plan_check() {
+        let f = Fixture::new();
+        let repo = &f.repository;
+        let id = repo.create("Previously ended", false).unwrap().profiles.remove(0).id;
+        let auth = login("restart-downgrade-fixture", "workspace", "synthetic-session");
+        let path = repo.home(&id).unwrap().join("auth.json");
+        write_private(&path, &auth).unwrap();
+        assert_eq!(repo.panel_state().unwrap().profiles.len(), 1);
+        crate::quota::codex_quota_from_payload(&auth, std::time::Instant::now(), &json!({"plan_type":"free"}));
+        assert!(repo.panel_state().unwrap().profiles.is_empty());
+
+        // Simulate a new process: neither a failed request nor an unknown plan
+        // can replace the provider-confirmed observation from the last session.
+        subscription_billing::forget_cached_state(&auth);
+        crate::quota::codex_quota_from_payload(&auth, std::time::Instant::now(), &json!({"error":"session expired"}));
+        assert!(repo.panel_state().unwrap().profiles.is_empty(), "an ended account reappeared after restart");
+        assert_eq!(read_login(&path).unwrap().unwrap().raw, auth);
+        let state = repo.rename(&id, "Renamed ended account").unwrap();
+        assert!(state.profiles[0].subscription.as_ref().unwrap().is_expired(), "mutation responses must retain visibility evidence");
+        let metadata = fs::read_to_string(repo.root.join("profiles.json")).unwrap();
+        assert!(!metadata.contains("synthetic-session"));
+        assert!(!metadata.contains("restart-downgrade-fixture"));
+        #[cfg(unix)] {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(repo.root.join("profiles.json")).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+
+        // Token rotation keeps account evidence; another identity must never inherit it.
+        let rotated = login("restart-downgrade-fixture", "workspace", "rotated-session");
+        write_private(&path, &rotated).unwrap();
+        assert!(repo.panel_state().unwrap().profiles.is_empty());
+        for other in [login("another-subject", "workspace", "other"), login("restart-downgrade-fixture", "another-workspace", "other")] {
+            write_private(&path, &other).unwrap();
+            assert_eq!(repo.panel_state().unwrap().profiles.len(), 1);
+        }
+        write_private(&path, &rotated).unwrap();
+        crate::quota::codex_quota_from_payload(&rotated, std::time::Instant::now(), &json!({"plan_type":"plus"}));
+        assert_eq!(repo.panel_state().unwrap().profiles.len(), 1);
+        subscription_billing::forget_cached_state(&rotated);
+        assert_eq!(repo.panel_state().unwrap().profiles.len(), 1, "confirmed renewal must also survive restart");
+    }
+
+    #[test]
     fn live_free_plan_hides_a_saved_plus_profile_and_paid_access_restores_it() {
         let f = Fixture::new();
         let repo = &f.repository;
@@ -1832,7 +2070,9 @@ mod tests {
                     name_is_custom: None,
                     provider_name: None,
                     created_at: Some(crate::timestamps::now_rfc3339()),
-            needs_activation: false,
+                    needs_activation: false,
+                    verified_plan: None,
+                    verified_billing: None,
                 })
                 .unwrap()
                 .unwrap()
