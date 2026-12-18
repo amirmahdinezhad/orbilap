@@ -484,8 +484,6 @@ fn paint(app: &AppHandle, state: Arc<Mutex<MenuBarState>>) {
 
 fn menu_bar_labels(settings: &AppSettings, profiles: &[ProfileUsage], now: time::OffsetDateTime) -> (Vec<crate::tray_text::Label>, [u8; 3]) {
     let mut labels = Vec::new();
-    let mut icon_accent = DEFAULT_ACCENT;
-    let mut warning_used = 0.0_f64;
     let thresholds = settings.menu_bar_warning_thresholds();
     if settings.codex_menu_bar_enabled() {
         let workspace = settings.active_workspace();
@@ -495,18 +493,13 @@ fn menu_bar_labels(settings: &AppSettings, profiles: &[ProfileUsage], now: time:
             let prefs = menu_bar_account_preferences(settings, &profile.id, profile.quota.as_ref(), profile.plan.as_deref());
             if !prefs.menu_bar_enabled || prefs.menu_bar_windows.is_empty() { continue; }
             let remaining = workspace.is_none_or(|w| w.usage.show_remaining);
-            let mut label = account_label(profile, &prefs, &thresholds, remaining, now);
-            if let Some((used, color)) = account_warning(profile, &prefs, &thresholds, now) {
-                if used > warning_used { icon_accent = color; warning_used = used; }
-                tint_label(&mut label, color);
-            }
-            labels.push(label);
+            labels.push(account_label(profile, &prefs, &thresholds, remaining, now));
         }
     }
     if settings.active_workspace().is_some_and(|w| w.usage.show_provider_logos.unwrap_or(true)) {
         for label in &mut labels { label.show_provider = true; }
     }
-    (labels, icon_accent)
+    (labels, DEFAULT_ACCENT)
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -589,21 +582,7 @@ fn menu_bar_limit_label(provider: &str, kind: &str) -> Option<String> {
     Some(cadence.map_or_else(|| model.to_owned(), |period| format!("{model} {period}")))
 }
 
-/// Resolve one warning hue from the selected, current limits for the whole account.
-fn account_warning(
-    profile: &ProfileUsage,
-    prefs: &CodexAccountPreferences,
-    thresholds: &[u8],
-    now: time::OffsetDateTime,
-) -> Option<(f64, [u8; 3])> {
-    if !prefs.warning_colors { return None; }
-    let used = profile.quota.as_ref().filter(|q| q.error.is_none())?.windows.as_ref()?.iter()
-        .filter(|w| current_window(w, now) && prefs.menu_bar_windows.contains(&metric_window_key(&profile.provider, &w.window)))
-        .map(|w| w.percent).max_by(f64::total_cmp)?;
-    threshold_color(used, thresholds).map(|color| (used, color))
-}
-
-/// Warning tint includes initials, all metrics and window labels.
+/// Warning color applies only to each individual displayed limit below 15% remaining.
 pub(crate) fn ordered_window_keys(provider: &str, keys: &[String]) -> Vec<String> {
     let mut windows: Vec<_> = keys.iter().cloned().collect();
     windows.sort_by_key(|kind| (if provider == "antigravity" { antigravity_model_order(kind) } else { 0 }, match kind.rsplit(" · ").next().unwrap_or(kind).to_ascii_lowercase().as_str() {
@@ -622,8 +601,6 @@ fn account_label(
     show_remaining: bool,
     now: time::OffsetDateTime,
 ) -> crate::tray_text::Label {
-    let warning = account_warning(profile, prefs, thresholds, now).map(|(_, color)| color);
-    let color = warning.unwrap_or(DEFAULT_ACCENT);
     let mut segments = Vec::new();
     let mut metrics = Vec::new();
     // Display order must not depend on the order limits were selected or saved.
@@ -635,7 +612,11 @@ fn account_label(
         let label = menu_bar_limit_label(&profile.provider, &kind).filter(|_| prefs.show_labels);
         let value = window.map(|w| format!("{:.0}%", if show_remaining { remaining_percent(w.percent) } else { w.percent.clamp(0.0, 100.0).round() }))
             .unwrap_or_else(|| "—".into());
-        let metric_color = color;
+        let metric_color = if prefs.warning_colors {
+            window.and_then(|w| threshold_color(w.percent, thresholds)).unwrap_or(DEFAULT_ACCENT)
+        } else {
+            DEFAULT_ACCENT
+        };
         let reset_fraction = window.and_then(|window| time_remaining_fraction(window, now));
         metrics.push(crate::tray_text::Metric {
             label: label.clone(),
@@ -653,7 +634,7 @@ fn account_label(
         segments,
         metrics,
         caption: prefs.show_profile_label.then(|| account_initials(&profile.name)),
-        color,
+        color: DEFAULT_ACCENT,
     }
 }
 
@@ -864,12 +845,6 @@ fn appearance_is_light(appearance: &objc2_app_kit::NSAppearance) -> bool {
     }
 }
 
-
-fn tint_label(label: &mut crate::tray_text::Label, color: [u8; 3]) {
-    label.color = color;
-    for (_, metric_color) in &mut label.segments { *metric_color = color; }
-    for metric in &mut label.metrics { metric.color = color; }
-}
 
 /// Let AppKit recolor neutral items even when only the wallpaper changes.
 /// Colored warning images use the status button's current appearance for neutral ink.
@@ -1687,8 +1662,9 @@ mod tests {
             let prefs = menu_bar_account_preferences(&state.settings, "emma", None, None);
             let profile = ProfileUsage {provider:provider.into(),quota:Some(quota(&[("weekly",96.0)])),..state.profiles[0].clone()};
             let label = account_label(&profile,&prefs,state.settings.menu_bar_warning_thresholds(),true,time::OffsetDateTime::now_utc());
-            assert_eq!(label.color,[255,69,58]);
-            assert!(label.metrics.iter().all(|metric| metric.color==[255,69,58]));
+            assert_eq!(label.color, DEFAULT_ACCENT, "provider logo and initials stay neutral");
+            assert!(label.segments.iter().all(|(_, color)| *color == WARNING_RED));
+            assert!(label.metrics.iter().all(|metric| metric.color == WARNING_RED));
         }
         state.settings.active_workspace_id = None;
         assert_eq!(menu_bar_account_preferences(&state.settings, "emma", None, None).color,"#007aff");
@@ -1697,31 +1673,38 @@ mod tests {
     #[test]
     fn neutral_menu_bar_ink_uses_a_template_and_mixed_warnings_keep_their_color() {
         let label = crate::tray_text::Label {
-            text: "5h —".into(),
-            provider: Some("codex".into()),
+            text: "5h 99%  1w 7%".into(),
+            provider: Some("antigravity".into()),
             show_provider: true,
             caption: Some("AC".into()),
             color: DEFAULT_ACCENT,
-            segments: vec![("5h —".into(), DEFAULT_ACCENT)],
-            metrics: vec![crate::tray_text::Metric {
-                label: None, fraction: None, time_marker: None,
-                reset_fraction: None, color: DEFAULT_ACCENT,
-            }],
+            segments: vec![("5h 99%".into(), DEFAULT_ACCENT), ("  1w 7%".into(), DEFAULT_ACCENT)],
+            metrics: vec![
+                crate::tray_text::Metric { label: Some("5h".into()), fraction: Some(0.99), time_marker: None, reset_fraction: None, color: DEFAULT_ACCENT },
+                crate::tray_text::Metric { label: Some("1w".into()), fraction: Some(0.07), time_marker: None, reset_fraction: None, color: DEFAULT_ACCENT },
+            ],
         };
         let warning = WARNING_RED;
         for light in [true, false] {
             for has_warning in [false, true] {
                 let mut labels = vec![label.clone(), label.clone()];
-                let mut accent = if has_warning { warning } else { DEFAULT_ACCENT };
-                if has_warning { tint_label(&mut labels[1], warning); }
+                let mut accent = DEFAULT_ACCENT;
+                if has_warning {
+                    labels[1].segments[1].1 = warning;
+                    labels[1].metrics[1].color = warning;
+                }
 
                 assert_eq!(apply_menu_bar_ink(&mut labels, &mut accent, light), !has_warning);
                 let neutral = if !has_warning { TEMPLATE_INK } else if light { DEFAULT_ACCENT } else { DARK_BAR_INK };
-                assert_eq!(accent, if has_warning { warning } else { TEMPLATE_INK });
+                assert_eq!(accent, neutral, "app logo and separator stay neutral even with a warning");
                 assert_eq!(labels[0].color, neutral);
                 assert_eq!(labels[0].segments[0].1, neutral);
                 assert_eq!(labels[0].metrics[0].color, neutral);
-                assert_eq!(labels[1].color, if has_warning { warning } else { neutral });
+                assert_eq!(labels[1].color, neutral, "provider logo and initials stay neutral");
+                assert_eq!(labels[1].segments[0].1, neutral, "healthy sibling window stays neutral");
+                assert_eq!(labels[1].metrics[0].color, neutral);
+                assert_eq!(labels[1].segments[1].1, if has_warning { warning } else { neutral });
+                assert_eq!(labels[1].metrics[1].color, if has_warning { warning } else { neutral });
             }
         }
         let mut accent = DEFAULT_ACCENT;
@@ -1759,21 +1742,23 @@ mod tests {
         let prefs = CodexAccountPreferences {menu_bar_windows:vec!["weekly".into()],warning_colors:true,..Default::default()};
         let now = time::OffsetDateTime::now_utc();
         let levels = state.settings.menu_bar_warning_thresholds();
-        assert_eq!(account_warning(&state.profiles[0],&prefs,levels,now).unwrap().1,WARNING_RED);
-        for style in [crate::settings::MenuBarStyle::Percentages,crate::settings::MenuBarStyle::Progress] {
+        for style in [crate::settings::MenuBarStyle::Percentages,crate::settings::MenuBarStyle::Progress,crate::settings::MenuBarStyle::ResetTimeline] {
             let label = account_label(&state.profiles[0],&prefs,levels,true,now);
             assert_eq!(label.metrics[0].color,WARNING_RED);
-            let image = crate::tray_text::render(&[label],true,WARNING_RED,style, true, false).unwrap();
+            assert_eq!(label.segments[0].1,WARNING_RED);
+            let image = crate::tray_text::render(&[label],true,DEFAULT_ACCENT,style, true, false).unwrap();
             assert!(image.rgba().chunks_exact(4).any(|p| p[..3]==WARNING_RED && p[3]>240));
         }
         app.workspaces[0].usage.warning_thresholds = Some(vec![]);
         assert!(state.update(app));
         assert_eq!(state.profiles.len(),1);
-        assert_eq!(account_warning(&state.profiles[0],&prefs,state.settings.menu_bar_warning_thresholds(),now).unwrap().1, WARNING_RED);
+        let label = account_label(&state.profiles[0],&prefs,state.settings.menu_bar_warning_thresholds(),true,now);
+        assert_eq!(label.segments[0].1, WARNING_RED);
+        assert_eq!(label.metrics[0].color, WARNING_RED);
     }
 
     #[test]
-    fn fixed_red_colors_metrics_and_icon_and_names_use_initials() {
+    fn fixed_red_colors_only_near_limit_metric_while_logo_and_initials_stay_neutral() {
         let profile = ProfileUsage { plan: None, id: "emma".into(), name: "Emma Louise Brooks".into(), active: true,
             provider: "codex".into(), quota: Some(quota(&[("weekly", 96.0)])) };
         let mut prefs = CodexAccountPreferences { menu_bar_windows: vec!["weekly".into()], warning_colors: true, ..Default::default() };
@@ -1781,14 +1766,17 @@ mod tests {
         let label = account_label(&profile, &prefs, &thresholds, true, time::OffsetDateTime::now_utc());
         let red = WARNING_RED;
         assert_eq!(label.caption.as_deref(), Some("EB"));
+        assert_eq!(label.color, DEFAULT_ACCENT);
         assert_eq!(label.segments[0].1, red);
-        let image = crate::tray_text::render(&[label], true, threshold_color(96.0, &thresholds).unwrap(), crate::settings::MenuBarStyle::Percentages, true, false).unwrap();
-        for logo in [true, false] {
-            assert!(image.rgba().chunks_exact(4).enumerate().any(|(index,pixel)| {
-                let x = index as u32 % image.width();
-                pixel[..3] == red && pixel[3] > 240 && if logo { x < 46 } else { x >= 52 }
-            }));
-        }
+        let image = crate::tray_text::render(&[label], true, DEFAULT_ACCENT, crate::settings::MenuBarStyle::Percentages, true, false).unwrap();
+        assert!(image.rgba().chunks_exact(4).enumerate().any(|(index, pixel)| {
+            let x = index as u32 % image.width();
+            pixel[..3] == DEFAULT_ACCENT && pixel[3] > 240 && x < 46
+        }), "app logo must stay neutral");
+        assert!(image.rgba().chunks_exact(4).enumerate().any(|(index, pixel)| {
+            let x = index as u32 % image.width();
+            pixel[..3] == red && pixel[3] > 240 && x >= 52
+        }), "near-limit metric must be red");
         prefs.show_profile_label = false;
         assert!(account_label(&profile, &prefs, &thresholds, true, time::OffsetDateTime::now_utc()).caption.is_none());
         assert_eq!(threshold_color(96.0, &[]), Some(WARNING_RED));
@@ -1830,55 +1818,97 @@ mod tests {
         let remaining = account_label(&profile, &prefs, &[75, 90, 95], true, now);
         assert_eq!(remaining.metrics.len(), 3);
         assert_eq!(remaining.metrics[0].fraction, Some(0.7));
+        assert_eq!(remaining.metrics[0].color, DEFAULT_ACCENT);
         assert_eq!(remaining.metrics[1].fraction, Some(0.04));
-        assert_eq!(remaining.metrics[1].color, [255, 69, 58]);
+        assert_eq!(remaining.metrics[1].color, WARNING_RED);
         assert_eq!(remaining.metrics[2].fraction, None);
+        assert_eq!(remaining.metrics[2].color, DEFAULT_ACCENT);
         let used = account_label(&profile, &prefs, &[75, 90, 95], false, now);
         assert_eq!(used.metrics[0].fraction, Some(0.3));
         assert_eq!(used.metrics[1].fraction, Some(0.96));
     }
 
     #[test]
-    fn limit_warning_tints_every_menu_bar_element_in_both_styles() {
+    fn limit_warning_tints_only_near_limit_window_across_styles_and_providers() {
         let now = time::OffsetDateTime::now_utc();
-        let profile = ProfileUsage { plan: None, id: "emma".into(), name: "Emma Brooks".into(), active: true,
-            provider: "codex".into(), quota: Some(quota(&[("5-hour", 30.0), ("weekly", 96.0)])) };
-        let prefs = CodexAccountPreferences { color: "#7c6cf0".into(), menu_bar_windows: vec!["5-hour".into(), "weekly".into(), "15m".into()], warning_colors: true, ..Default::default() };
-        let label = account_label(&profile, &prefs, &[75, 90, 95], true, now);
-        let red = [255, 69, 58];
-        assert_eq!(label.color, red, "initials and window labels must share the warning color");
-        assert!(label.segments.iter().all(|(_, color)| *color == red));
-        assert!(label.metrics.iter().all(|metric| metric.color == red));
-        let (_, icon_color) = account_warning(&profile, &prefs, &[75, 90, 95], now).unwrap();
-        for style in [crate::settings::MenuBarStyle::Percentages, crate::settings::MenuBarStyle::Progress] {
-            let image = crate::tray_text::render(&[label.clone()], true, icon_color, style, true, false).unwrap();
-            assert!(image.rgba().chunks_exact(4).filter(|pixel| pixel[3] == 255).all(|pixel| pixel[..3] == red), "every visible element must share the same warning hue");
+        let workspace = serde_json::from_value(serde_json::json!({
+            "id":"studio", "name":"Studio", "accent":"#007aff",
+            "accountIds":["cx"], "antigravityAccountIds":["ag"],
+            "usage":{
+                "menuBarProviders":["codex","antigravity"],
+                "accountWindows":{"cx":["weekly"],"ag":["5-hour","weekly"]},
+                "warningColors":true,
+                "showProviderLogos":false,
+                "showAccountName":false
+            }
+        })).unwrap();
+        let settings = AppSettings { active_workspace_id: Some("studio".into()), workspaces: vec![workspace], ..Default::default() };
+        let mut cx_quota = quota(&[("weekly", 90.0)]);
+        cx_quota.windows.as_mut().unwrap()[0].resets_at = Some(crate::timestamps::format_rfc3339(now + time::Duration::days(2)));
+        let mut ag_quota = quota(&[("5-hour", 1.0), ("weekly", 93.0)]);
+        ag_quota.provider = "antigravity".into();
+        ag_quota.windows.as_mut().unwrap()[0].resets_at = Some(crate::timestamps::format_rfc3339(now + time::Duration::hours(4)));
+        ag_quota.windows.as_mut().unwrap()[1].resets_at = Some(crate::timestamps::format_rfc3339(now + time::Duration::days(2)));
+        let profiles = vec![
+            ProfileUsage { plan: None, id: "cx".into(), name: "Codex".into(), active: true, provider: "codex".into(), quota: Some(cx_quota) },
+            ProfileUsage { plan: None, id: "ag".into(), name: "Antigravity".into(), active: true, provider: "antigravity".into(), quota: Some(ag_quota) },
+        ];
+        let (labels, accent) = menu_bar_labels(&settings, &profiles, now);
+        assert_eq!(accent, DEFAULT_ACCENT, "pipe separator and app logo must stay neutral");
+        assert_eq!(labels.len(), 2);
+        // Codex 1w 10% -> red
+        assert_eq!(labels[0].text, "1w 10%");
+        assert_eq!(labels[0].color, DEFAULT_ACCENT);
+        assert_eq!(labels[0].segments[0].1, WARNING_RED);
+        assert_eq!(labels[0].metrics[0].color, WARNING_RED);
+        // Antigravity Ge 5h 99% -> neutral, Ge 1w 7% -> red
+        assert_eq!(labels[1].text, "Ge 5h 99%  Ge 1w 7%");
+        assert_eq!(labels[1].color, DEFAULT_ACCENT);
+        assert_eq!(labels[1].segments[0].1, DEFAULT_ACCENT, "5h at 99% remaining must stay neutral");
+        assert_eq!(labels[1].metrics[0].color, DEFAULT_ACCENT);
+        assert_eq!(labels[1].segments[1].1, WARNING_RED, "1w at 7% remaining must turn red");
+        assert_eq!(labels[1].metrics[1].color, WARNING_RED);
+        for light in [true, false] {
+            let mut ink_labels = labels.clone();
+            let mut ink_accent = accent;
+            assert!(!apply_menu_bar_ink(&mut ink_labels, &mut ink_accent, light));
+            let neutral = if light { DEFAULT_ACCENT } else { DARK_BAR_INK };
+            assert_eq!(ink_accent, neutral);
+            for style in [crate::settings::MenuBarStyle::Percentages, crate::settings::MenuBarStyle::Progress, crate::settings::MenuBarStyle::ResetTimeline] {
+                let image = crate::tray_text::render(&ink_labels, true, ink_accent, style, false, false).unwrap();
+                let has_color = |color: [u8; 3]| image.rgba().chunks_exact(4).any(|pixel| pixel[3] > 200 && pixel[..3] == color);
+                assert!(has_color(WARNING_RED), "{style:?} must paint near-limit red pixels");
+                assert!(has_color(neutral), "{style:?} must preserve neutral pixels for healthy limits and separator");
+            }
         }
     }
 
     #[test]
-    fn uniform_red_restores_identity_on_recovery() {
+    fn per_limit_red_restores_neutral_template_on_recovery() {
         let now = time::OffsetDateTime::now_utc();
         let mut profile = ProfileUsage { plan: None, id: "emma".into(), name: "Emma Brooks".into(), active: true,
             provider: "codex".into(), quota: Some(quota(&[("5-hour", 80.0), ("weekly", 96.0), ("monthly", 100.0)])) };
         let mut prefs = CodexAccountPreferences { color: "#7c6cf0".into(), menu_bar_windows: vec!["5-hour".into(), "weekly".into()], warning_colors: true, ..Default::default() };
-        assert_eq!(account_warning(&profile, &prefs, &[75, 90], now), Some((96.0, WARNING_RED)));
+        let label = account_label(&profile, &prefs, &[75, 90], true, now);
+        assert_eq!(label.segments[0].1, DEFAULT_ACCENT, "5h at 20% remaining stays neutral");
+        assert_eq!(label.segments[1].1, WARNING_RED, "weekly at 4% remaining turns red");
+        // Expiring the low weekly window restores neutral template ink even while unselected monthly is 100%.
         profile.quota.as_mut().unwrap().windows.as_mut().unwrap()[1].resets_at = Some(crate::timestamps::format_rfc3339(now - time::Duration::seconds(1)));
-        assert_eq!(account_warning(&profile, &prefs, &[75, 90, 95], now), None, "expired and unselected limits cannot escalate the tint");
-        profile.quota.as_mut().unwrap().windows.as_mut().unwrap()[0].percent = 20.0;
-        assert_eq!(account_warning(&profile, &prefs, &[75, 90, 95], now), None);
-        assert_eq!(account_label(&profile, &prefs, &[75, 90, 95], true, now).color, DEFAULT_ACCENT);
+        let mut recovered = vec![account_label(&profile, &prefs, &[75, 90, 95], true, now)];
+        let mut accent = DEFAULT_ACCENT;
+        assert!(apply_menu_bar_ink(&mut recovered, &mut accent, true), "expired and unselected limits cannot escalate the tint");
+        // Disabling warning_colors or encountering a quota error keeps every window neutral.
         profile.quota.as_mut().unwrap().windows.as_mut().unwrap()[0].percent = 100.0;
-        assert_eq!(account_warning(&profile, &prefs, &[], now), Some((100.0, WARNING_RED)));
+        assert_eq!(account_label(&profile, &prefs, &[], true, now).segments[0].1, WARNING_RED);
         prefs.warning_colors = false;
-        assert_eq!(account_warning(&profile, &prefs, &[75, 90, 95], now), None);
+        assert_eq!(account_label(&profile, &prefs, &[75, 90, 95], true, now).segments[0].1, DEFAULT_ACCENT);
         prefs.warning_colors = true;
         profile.quota.as_mut().unwrap().error = Some("Unavailable".into());
-        assert_eq!(account_warning(&profile, &prefs, &[75, 90, 95], now), None);
+        assert!(account_label(&profile, &prefs, &[75, 90, 95], true, now).segments.iter().all(|(_, color)| *color == DEFAULT_ACCENT));
     }
 
     #[test]
-    fn account_warning_colors_are_uniform_and_keep_unavailable_selections() {
+    fn warning_colors_are_scoped_per_window_and_keep_unavailable_selections_neutral() {
         let now = time::OffsetDateTime::now_utc();
         let mut prefs = CodexAccountPreferences {
             color: "#7c6cf0".into(),
@@ -1889,9 +1919,13 @@ mod tests {
         let mut profile = ProfileUsage { plan: None, id: "work".into(), name: "Work".into(), active: true, provider: "codex".into(), quota: Some(quota(&[("5-hour", 30.0), ("Weekly", 96.0)])) };
         let label = account_label(&profile, &prefs, &[75, 90, 95], true, now);
         assert_eq!(label.text, "5h 70%  1w 4%  15m —");
-        assert_eq!(label.segments[0].1, [255, 69, 58]);
-        assert_eq!(label.segments[1].1, [255, 69, 58]);
-        assert_eq!(label.segments[2].1, [255, 69, 58]);
+        assert_eq!(label.color, DEFAULT_ACCENT);
+        assert_eq!(label.segments[0].1, DEFAULT_ACCENT, "healthy 5h stays neutral");
+        assert_eq!(label.segments[1].1, WARNING_RED, "near-limit 1w turns red");
+        assert_eq!(label.segments[2].1, DEFAULT_ACCENT, "unavailable 15m stays neutral");
+        assert_eq!(label.metrics[0].color, DEFAULT_ACCENT);
+        assert_eq!(label.metrics[1].color, WARNING_RED);
+        assert_eq!(label.metrics[2].color, DEFAULT_ACCENT);
         assert_eq!(account_label(&profile, &prefs, &[], true, now).segments[1].1, WARNING_RED);
         prefs.warning_colors = false;
         assert_eq!(account_label(&profile, &prefs, &[75, 90, 95], true, now).segments[1].1, DEFAULT_ACCENT);

@@ -2,6 +2,21 @@
 
 ## Current system
 
+Per-limit menu-bar warnings (18 December 2026): when Limit colors is enabled,
+only the specific displayed limit(s) strictly below 15% remaining (> 85% used)
+turn warning red (#ff453a). Healthy sibling windows (e.g. 5h beside a low 1w),
+unavailable or expired windows, app/provider logos, account initials and the
+inter-provider pipe separator remain neutral menu-bar ink. Applies consistently
+across Percentages, Reset timeline (text and track) and Progress bars (row
+label and bar) in both light and dark menu bars, while keeping macOS template
+tinting whenever no displayed limit is in warning state. Applied
+emil-design-eng / animate: static per-limit color scoping only, no new motion
+or controls.
+
+| Before | After | Why |
+| --- | --- | --- |
+| One low limit turns every window, icon and separator red | Only the near-limit window turns red; healthy windows and chrome stay neutral | Owner reported healthy 5h session turning red alongside a low 1w limit |
+
 Expired grace cleanup (11 December 2026): at a provider-confirmed unpaid ChatGPT
 grace deadline, remove the account card and count immediately, then use the
 existing native cleanup loop to remove its saved connection and workspace

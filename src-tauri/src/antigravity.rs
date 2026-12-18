@@ -84,6 +84,7 @@ fn http() -> Result<reqwest::blocking::Client, String> {
 #[derive(Debug)]
 pub(crate) enum VerificationError {
     InvalidGrant,
+    Unauthorized,
     Other(String),
 }
 
@@ -99,6 +100,7 @@ impl From<VerificationError> for String {
     fn from(error: VerificationError) -> Self {
         match error {
             VerificationError::InvalidGrant => "Google could not verify this account (HTTP 400). Sign in again or check account access.".into(),
+            VerificationError::Unauthorized => "Google could not verify this account (HTTP 401). Sign in again or check account access.".into(),
             VerificationError::Other(message) => message,
         }
     }
@@ -110,6 +112,9 @@ fn json_response(request: reqwest::blocking::RequestBuilder) -> Result<Value, Ve
         .map_err(|error| if error.is_timeout() { GOOGLE_TIMEOUT } else { "Cannot reach Google. Check your connection and retry." })?;
     let status = response.status();
     if !status.is_success() {
+        if status == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(VerificationError::Unauthorized);
+        }
         if status == reqwest::StatusCode::BAD_REQUEST && response.url().as_str() == TOKEN {
             let mut body = Vec::new();
             if response.take(16 * 1024).read_to_end(&mut body).is_ok()
@@ -162,6 +167,10 @@ fn string(value: &Value, keys: &[&str]) -> Option<String> {
     })
 }
 fn credentials(home: &Path) -> Result<Value, String> {
+    read_credentials(home, true)
+}
+
+fn read_credentials(home: &Path, require_client: bool) -> Result<Value, String> {
     let raw = std::fs::read(home.join("auth.json"))
         .map_err(|_| "Choose a Google credentials JSON file.")?;
     if raw.len() > 256 * 1024 {
@@ -184,7 +193,7 @@ fn credentials(home: &Path) -> Result<Value, String> {
     if value["refresh_token"].as_str().is_none() {
         return Err("This file has no Google refresh token. Use Sign in with Google.".into());
     }
-    if value["client_id"].as_str().is_none() || value["client_secret"].as_str().is_none() {
+    if require_client && (value["client_id"].as_str().is_none() || value["client_secret"].as_str().is_none()) {
         let client = resolve_client()?;
         value["client_id"] = client.id.into();
         value["client_secret"] = client.secret.into();
@@ -195,16 +204,20 @@ fn credentials(home: &Path) -> Result<Value, String> {
 pub fn inspect(home: &Path) -> Result<(String, Option<String>, Subscription), String> {
     with_repository(|| inspect_unlocked(home))
 }
-fn verified_user(home: &Path, probe: &Probe) -> Result<(Value, String, String), VerificationError> {
-    verified_user_credentials(refreshed_credentials(home, probe)?, probe)
+
+fn token_is_expired(value: &Value) -> bool {
+    value["expiry_date"].as_i64().map_or(true, |ms| {
+        ms <= crate::timestamps::unix_millis(time::OffsetDateTime::now_utc()) + 60_000
+    })
 }
 
 fn refreshed_credentials(home: &Path, probe: &Probe) -> Result<Value, VerificationError> {
+    refreshed_credentials_inner(home, probe, false)
+}
+
+fn refreshed_credentials_inner(home: &Path, probe: &Probe, force_refresh: bool) -> Result<Value, VerificationError> {
     let mut value = credentials(home)?;
-    let expired = value["expiry_date"].as_i64().map_or(true, |ms| {
-        ms <= crate::timestamps::unix_millis(time::OffsetDateTime::now_utc()) + 60_000
-    });
-    if expired || value["access_token"].as_str().is_none() {
+    if force_refresh || token_is_expired(&value) || value["access_token"].as_str().is_none() {
         let token = probe.json(probe.client.post(TOKEN).form(&[
             ("grant_type", "refresh_token"),
             ("refresh_token", value["refresh_token"].as_str().unwrap()),
@@ -265,7 +278,21 @@ pub(crate) fn account_label(auth: &Value) -> Option<String> {
 }
 
 pub(crate) fn verified_email(home: &Path) -> Result<String, String> {
-    let (_, _, email) = verified_user(home, &Probe::new(None)?)?;
+    let probe = Probe::new(None)?;
+    let value = read_credentials(home, false)?;
+    if value["access_token"].as_str().is_some() && !token_is_expired(&value) {
+        match verified_user_credentials(value, &probe) {
+            Ok((_, _, email)) => return Ok(email),
+            Err(VerificationError::Unauthorized) => {
+                let refreshed = refreshed_credentials_inner(home, &probe, true)?;
+                let (_, _, email) = verified_user_credentials(refreshed, &probe)?;
+                return Ok(email);
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let refreshed = refreshed_credentials(home, &probe)?;
+    let (_, _, email) = verified_user_credentials(refreshed, &probe)?;
     Ok(email)
 }
 
@@ -812,6 +839,15 @@ pub(crate) fn inspect_for_enrollment(home: &Path, deadline: Option<Instant>) -> 
     Ok(identity)
 }
 
+struct CachedClient {
+    path: PathBuf,
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+    client: Client,
+}
+
+static RESOLVED_CLIENT: LazyLock<Mutex<Option<CachedClient>>> = LazyLock::new(|| Mutex::new(None));
+
 fn resolve_client() -> Result<Client, String> {
     if let (Ok(id), Ok(secret)) = (
         std::env::var("ANTIGRAVITY_OAUTH_CLIENT_ID"),
@@ -841,9 +877,27 @@ fn resolve_client() -> Result<Client, String> {
             for app in ["Antigravity.app", "Gemini.app"] { candidates.push(root.join(app).join(suffix)); }
         }
     }
+    if let Ok(cache) = RESOLVED_CLIENT.lock() {
+        if let Some(entry) = cache.as_ref().filter(|entry| candidates.contains(&entry.path)) {
+            if let Ok(meta) = std::fs::metadata(&entry.path) {
+                if meta.len() == entry.len && meta.modified().ok() == entry.modified {
+                    return Ok(entry.client.clone());
+                }
+            }
+        }
+    }
     for path in candidates {
-        if let Ok(data) = std::fs::read(path) {
+        let Ok(meta) = std::fs::metadata(&path) else { continue; };
+        if let Ok(data) = std::fs::read(&path) {
             if let Some(client) = artifact_client(&data) {
+                if let Ok(mut cache) = RESOLVED_CLIENT.lock() {
+                    *cache = Some(CachedClient {
+                        path,
+                        len: meta.len(),
+                        modified: meta.modified().ok(),
+                        client: client.clone(),
+                    });
+                }
                 return Ok(client);
             }
         }
@@ -854,7 +908,7 @@ fn artifact_client(data: &[u8]) -> Option<Client> {
     // Paired Go-string initialization records, not neighboring strings in the pool.
     // Algorithm independently implemented from local artifact format research.
     let word = |offset: usize| {
-        data.get(offset..offset + 4)
+        data.get(offset..offset.checked_add(4)?)
             .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
     };
     if word(0)? != 0xfeedfacf {
@@ -895,104 +949,112 @@ fn artifact_client(data: &[u8]) -> Option<Client> {
                 if start.checked_add(length)? > text_end {
                     return None;
                 }
-                let marker: &[u8] = if intel {
-                    &[0x48, 0xc7, 0x40, 0x08]
-                } else {
-                    &[1, 8, 0, 0xa9]
-                };
-                for pos in start..start + length.saturating_sub(37) {
-                    if data.get(pos..pos + 4) != Some(marker) {
-                        continue;
+                let mut check_pair = |id: (usize, usize), secret: (usize, usize)| -> Option<Client> {
+                    if !(30..=256).contains(&id.1) || secret.1 != 35 {
+                        return None;
                     }
-                    let record = if intel {
-                        pos
-                    } else {
-                        match pos.checked_sub(12) {
-                            Some(r) => r,
-                            None => continue,
-                        }
+                    let id_bytes = data.get(id.0..id.0.checked_add(id.1)?)?;
+                    let secret_bytes = data.get(secret.0..secret.0.checked_add(secret.1)?)?;
+                    let id = std::str::from_utf8(id_bytes).ok()?;
+                    let secret = std::str::from_utf8(secret_bytes).ok()?;
+                    if !id.ends_with(".apps.googleusercontent.com")
+                        || !secret.starts_with("GOCSPX-")
+                    {
+                        return None;
+                    }
+                    let client = Client {
+                        id: id.into(),
+                        secret: secret.into(),
                     };
-                    let reference = |offset: usize| -> Option<(usize, usize)> {
-                        if intel {
-                            if word(offset)? & 0x00ffffff != 0x000d8d48 {
-                                return None;
-                            }
-                            let target = (offset as i64) + 7 + (word(offset + 3)? as i32 as i64);
-                            return Some((usize::try_from(target).ok()?, 0));
-                        }
-                        let page = word(offset)?;
-                        let add = word(offset + 4)?;
-                        let count = word(offset + 8)?;
-                        if offset % 4 != 0
-                            || page & 0x9f00001f != 0x90000001
-                            || add & 0xffc003ff != 0x91000021
-                            || count & 0xffe0001f != 0xd2800002
-                        {
+                    if id == CONSUMER {
+                        return Some(client);
+                    }
+                    found.push(client);
+                    None
+                };
+                if intel {
+                    let intel_ref = |offset: usize| -> Option<usize> {
+                        if word(offset)? & 0x00ffffff != 0x000d8d48 {
                             return None;
                         }
+                        let target = (offset as i64) + 7 + (word(offset + 3)? as i32 as i64);
+                        usize::try_from(target).ok()
+                    };
+                    for record in start..start + length.saturating_sub(37) {
+                        if data.get(record..record + 4) != Some(&[0x48, 0xc7, 0x40, 0x08])
+                            || data.get(record + 15..record + 22)
+                                != Some(&[0x48, 0x89, 8, 0x48, 0xc7, 0x40, 0x18])
+                            || word(record + 33) != Some(0x10488948)
+                        {
+                            continue;
+                        }
+                        let Some((a, b)) = intel_ref(record + 8).zip(intel_ref(record + 26)) else {
+                            continue;
+                        };
+                        let id = (a, word(record + 4).unwrap_or(0) as usize);
+                        let secret = (b, word(record + 22).unwrap_or(0) as usize);
+                        if let Some(client) = check_pair(id, secret) {
+                            return Some(client);
+                        }
+                    }
+                } else {
+                    // ARM64: match any register allocation for paired Go-string stores
+                    // (`ADRP` + `ADD` + `MOVZ` + `STP Rt, Rt2, [Rn, #imm]` followed by `+16`).
+                    let arm_ref = |offset: usize, rt: u32, rt_len: u32| -> Option<(usize, usize)> {
+                        if rt >= 31 || rt_len >= 31 || rt == rt_len {
+                            return None;
+                        }
+                        let insns = [word(offset)?, word(offset + 4)?, word(offset + 8)?];
+                        let movz = 0xd280_0000 | rt_len;
+                        let movz_idx = (0..3).find(|&i| (insns[i] & 0xffe0_001f) == movz)?;
+                        let (adrp_idx, add_idx) = match movz_idx {
+                            0 => (1, 2),
+                            1 => (0, 2),
+                            _ => (0, 1),
+                        };
+                        let page = insns[adrp_idx];
+                        let add = insns[add_idx];
+                        let count = insns[movz_idx];
+                        if (add & 0xffc0_001f) != (0x9100_0000 | rt) {
+                            return None;
+                        }
+                        let base = (add >> 5) & 31;
+                        if base >= 31 || (page & 0x9f00_001f) != (0x9000_0000 | base) {
+                            return None;
+                        }
+                        let adrp_pc = offset + adrp_idx * 4;
                         let immediate = ((page >> 5) & 0x7ffff) << 2 | ((page >> 29) & 3);
                         let pages = ((immediate << 11) as i32 >> 11) as i64;
                         let target =
-                            ((offset & !4095) as i64) + pages * 4096 + ((add >> 10) & 4095) as i64;
+                            ((adrp_pc & !4095) as i64) + pages * 4096 + ((add >> 10) & 4095) as i64;
                         Some((
                             usize::try_from(target).ok()?,
                             ((count >> 5) & 0xffff) as usize,
                         ))
                     };
-                    let pair = if intel {
-                        if data.get(record + 15..record + 22)
-                            != Some(&[0x48, 0x89, 8, 0x48, 0xc7, 0x40, 0x18])
-                            || word(record + 33) != Some(0x10488948)
+                    let imm7 = |inst: u32| -> i16 { ((((inst >> 15) & 0x7f) as i8) << 1 >> 1) as i16 };
+                    let arm_start = (start + 3) & !3;
+                    let arm_end = start + length;
+                    let mut record = arm_start;
+                    while record.checked_add(32).is_some_and(|end| end <= arm_end) {
+                        let (Some(stp1), Some(stp2)) = (word(record + 12), word(record + 28)) else {
+                            break;
+                        };
+                        if (stp1 & 0xffc0_0000) == 0xa900_0000
+                            && (stp2 & 0xffc0_0000) == 0xa900_0000
+                            && ((stp1 >> 5) & 31) == ((stp2 >> 5) & 31)
+                            && imm7(stp2) == imm7(stp1) + 2
                         {
-                            continue;
+                            let id = arm_ref(record, stp1 & 31, (stp1 >> 10) & 31);
+                            let secret = arm_ref(record + 16, stp2 & 31, (stp2 >> 10) & 31);
+                            if let Some((id, secret)) = id.zip(secret) {
+                                if let Some(client) = check_pair(id, secret) {
+                                    return Some(client);
+                                }
+                            }
                         }
-                        reference(record + 8)
-                            .zip(reference(record + 26))
-                            .map(|(a, b)| {
-                                (
-                                    (a.0, word(record + 4).unwrap_or(0) as usize),
-                                    (b.0, word(record + 22).unwrap_or(0) as usize),
-                                )
-                            })
-                    } else {
-                        if word(record + 28) != Some(0xa9010801) {
-                            continue;
-                        }
-                        reference(record).zip(reference(record + 16))
-                    };
-                    let Some((id, secret)) = pair else {
-                        continue;
-                    };
-                    if !(30..=256).contains(&id.1) || secret.1 != 35 {
-                        continue;
+                        record += 4;
                     }
-                    let Some(id_bytes) = data.get(id.0..id.0 + id.1) else {
-                        continue;
-                    };
-                    let Some(secret_bytes) = data.get(secret.0..secret.0 + secret.1) else {
-                        continue;
-                    };
-                    let Ok(id) = std::str::from_utf8(id_bytes) else {
-                        continue;
-                    };
-                    let Ok(secret) = std::str::from_utf8(secret_bytes) else {
-                        continue;
-                    };
-                    if !id.ends_with(".apps.googleusercontent.com")
-                        || !secret.starts_with("GOCSPX-")
-                    {
-                        continue;
-                    }
-                    if id == CONSUMER {
-                        return Some(Client {
-                            id: id.into(),
-                            secret: secret.into(),
-                        });
-                    }
-                    found.push(Client {
-                        id: id.into(),
-                        secret: secret.into(),
-                    });
                 }
             }
         }
@@ -1373,6 +1435,67 @@ mod tests {
         assert!(artifact_client(&data).is_none());
     }
     #[test]
+    fn arm64_artifact_matcher_handles_arbitrary_registers_offsets_and_movz_order() {
+        fn build_arm64(rt: u32, rt2: u32, rn: u32, imm7_1: u32, imm7_2: u32, movz_first: bool) -> Vec<u8> {
+            let mut data = vec![0u8; 2048];
+            let put = |data: &mut [u8], at: usize, value: u32| {
+                data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            };
+            put(&mut data, 0, 0xfeedfacf);
+            put(&mut data, 4, 0x0100000c);
+            put(&mut data, 16, 1);
+            put(&mut data, 20, 152);
+            put(&mut data, 32, 0x19);
+            put(&mut data, 36, 152);
+            data[40..47].copy_from_slice(b"__TEXT\0");
+            put(&mut data, 80, 2048);
+            put(&mut data, 96, 1);
+            data[104..111].copy_from_slice(b"__text\0");
+            put(&mut data, 144, 80);
+            put(&mut data, 152, 256);
+            let adrp = |r: u32| 0x9000_0000 | r;
+            let add = |r: u32, lo: u32| 0x9100_0000 | (lo << 10) | (r << 5) | r;
+            let movz = |r: u32, len: u32| 0xd280_0000 | (len << 5) | r;
+            let stp = |a: u32, b: u32, base: u32, imm7: u32| {
+                0xa900_0000 | ((imm7 & 0x7f) << 15) | (b << 10) | (base << 5) | a
+            };
+            if movz_first {
+                put(&mut data, 256, movz(rt2, CONSUMER.len() as u32));
+                put(&mut data, 260, adrp(rt));
+                put(&mut data, 264, add(rt, 1024));
+            } else {
+                put(&mut data, 256, adrp(rt));
+                put(&mut data, 260, add(rt, 1024));
+                put(&mut data, 264, movz(rt2, CONSUMER.len() as u32));
+            }
+            put(&mut data, 268, stp(rt, rt2, rn, imm7_1));
+            put(&mut data, 272, adrp(rt));
+            put(&mut data, 276, add(rt, 1200));
+            put(&mut data, 280, movz(rt2, 35));
+            put(&mut data, 284, stp(rt, rt2, rn, imm7_2));
+            data[1024..1024 + CONSUMER.len()].copy_from_slice(CONSUMER.as_bytes());
+            let secret = format!("GOCSPX-{}", "B".repeat(28));
+            data[1200..1235].copy_from_slice(secret.as_bytes());
+            data
+        }
+        let expected_secret = format!("GOCSPX-{}", "B".repeat(28));
+        // Go 1.24+ / Antigravity 2.41.1 pattern: X5/X6 into [X0, #0] and [X0, #16]
+        let x5_x6 = artifact_client(&build_arm64(5, 6, 0, 0, 2, false)).unwrap();
+        assert_eq!(x5_x6.id, CONSUMER);
+        assert_eq!(x5_x6.secret, expected_secret);
+        // Non-zero struct offset ([X0, #96] and [X0, #112]) with X9/X10 and reordered MOVZ
+        let offset = artifact_client(&build_arm64(9, 10, 0, 12, 14, true)).unwrap();
+        assert_eq!(offset.id, CONSUMER);
+        assert_eq!(offset.secret, expected_secret);
+        // Non-adjacent offset (+8 bytes instead of +16) must fail closed
+        assert!(artifact_client(&build_arm64(5, 6, 0, 0, 1, false)).is_none());
+        // Different base registers must fail closed
+        let mut bad_base = build_arm64(5, 6, 0, 0, 2, false);
+        let stp2_wrong_rn = 0xa901_1825u32; // Rn = X1 instead of X0
+        bad_base[284..288].copy_from_slice(&stp2_wrong_rn.to_le_bytes());
+        assert!(artifact_client(&bad_base).is_none());
+    }
+    #[test]
     fn malformed_artifacts_fail_closed() {
         for size in 0..80 {
             assert!(artifact_client(&vec![0; size]).is_none());
@@ -1466,15 +1589,30 @@ pub(crate) fn copy_current_with_deadline(home: &Path, deadline: Option<Instant>)
 fn consumer_profile(value: &Value) -> Result<Value, String> {
     let required = |key: &str| value[key].as_str().filter(|s| !s.is_empty())
         .ok_or_else(|| "This Google login needs to be reconnected before switching.".to_string());
+    let optional = |key: &str| value[key].as_str().filter(|s| !s.is_empty());
     let expiry = value["expiry_date"].as_i64()
         .and_then(crate::timestamps::from_unix_millis)
         .ok_or("This Google login has no valid expiry. Reconnect it before switching.")?;
-    Ok(json!({
-        "auth_method": "consumer",
-        "id_token": required("id_token")?,
-        "token": { "access_token": required("access_token")?, "refresh_token": required("refresh_token")?,
-            "token_type": "Bearer", "expiry": crate::timestamps::format_rfc3339(expiry) }
-    }))
+    let id_token = optional("id_token");
+    let email = optional("email");
+    if id_token.is_none() && email.is_none() {
+        return Err("This Google login needs to be reconnected before switching.".into());
+    }
+    let mut profile = serde_json::Map::new();
+    profile.insert("auth_method".into(), json!("consumer"));
+    if let Some(id_token) = id_token {
+        profile.insert("id_token".into(), json!(id_token));
+    }
+    if let Some(email) = email {
+        profile.insert("id_token_email".into(), json!(email));
+    }
+    profile.insert("token".into(), json!({
+        "access_token": required("access_token")?,
+        "refresh_token": required("refresh_token")?,
+        "token_type": "Bearer",
+        "expiry": crate::timestamps::format_rfc3339(expiry),
+    }));
+    Ok(Value::Object(profile))
 }
 
 /// Verify the saved identity and measured usage before changing the shared login.
@@ -1526,6 +1664,120 @@ fn activate_verified<T>(
     write(&consumer_profile(&value)?)
 }
 
+#[cfg(target_os = "macos")]
+fn set_shared_keychain_password(service: &str, account: &str, secret: &[u8]) -> Result<(), String> {
+    use std::ffi::{c_char, c_void};
+    const UTF8: u32 = 0x0800_0100;
+    const ERR_SEC_DUPLICATE_ITEM: i32 = -25299;
+    const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        static kCFTypeArrayCallBacks: c_void;
+        static kCFTypeDictionaryKeyCallBacks: c_void;
+        static kCFTypeDictionaryValueCallBacks: c_void;
+        fn CFRelease(cf: *const c_void);
+        fn CFStringCreateWithBytes(
+            alloc: *const c_void, bytes: *const u8, num_bytes: isize, encoding: u32, is_external: u8,
+        ) -> *const c_void;
+        fn CFDataCreate(alloc: *const c_void, bytes: *const u8, length: isize) -> *const c_void;
+        fn CFArrayCreate(
+            alloc: *const c_void, values: *const *const c_void, num_values: isize, callbacks: *const c_void,
+        ) -> *const c_void;
+        fn CFDictionaryCreate(
+            alloc: *const c_void, keys: *const *const c_void, values: *const *const c_void,
+            num_values: isize, key_cb: *const c_void, val_cb: *const c_void,
+        ) -> *const c_void;
+    }
+    #[link(name = "Security", kind = "framework")]
+    extern "C" {
+        static kSecClass: *const c_void;
+        static kSecClassGenericPassword: *const c_void;
+        static kSecAttrService: *const c_void;
+        static kSecAttrAccount: *const c_void;
+        static kSecValueData: *const c_void;
+        static kSecAttrAccess: *const c_void;
+        fn SecTrustedApplicationCreateFromPath(path: *const c_char, app: *mut *const c_void) -> i32;
+        fn SecAccessCreate(descriptor: *const c_void, trusted: *const c_void, access: *mut *const c_void) -> i32;
+        fn SecItemUpdate(query: *const c_void, update: *const c_void) -> i32;
+        fn SecItemAdd(attributes: *const c_void, result: *mut *const c_void) -> i32;
+    }
+    struct CfOwned(*const c_void);
+    impl Drop for CfOwned {
+        fn drop(&mut self) {
+            if !self.0.is_null() { unsafe { CFRelease(self.0); } }
+        }
+    }
+    let cf_str = |text: &str| -> Result<CfOwned, String> {
+        let len = isize::try_from(text.len()).map_err(|_| "Cannot prepare Keychain attribute.")?;
+        let ptr = unsafe { CFStringCreateWithBytes(std::ptr::null(), text.as_ptr(), len, UTF8, 0) };
+        if ptr.is_null() { Err("Cannot prepare Keychain attribute.".into()) } else { Ok(CfOwned(ptr)) }
+    };
+    let cf_data = |bytes: &[u8]| -> Result<CfOwned, String> {
+        let len = isize::try_from(bytes.len()).map_err(|_| "Cannot prepare Keychain secret.")?;
+        let ptr = unsafe { CFDataCreate(std::ptr::null(), bytes.as_ptr(), len) };
+        if ptr.is_null() { Err("Cannot prepare Keychain secret.".into()) } else { Ok(CfOwned(ptr)) }
+    };
+    let cf_dict = |keys: &[*const c_void], vals: &[*const c_void]| -> Result<CfOwned, String> {
+        let ptr = unsafe {
+            CFDictionaryCreate(
+                std::ptr::null(), keys.as_ptr(), vals.as_ptr(), keys.len() as isize,
+                &raw const kCFTypeDictionaryKeyCallBacks, &raw const kCFTypeDictionaryValueCallBacks,
+            )
+        };
+        if ptr.is_null() { Err("Cannot prepare Keychain request.".into()) } else { Ok(CfOwned(ptr)) }
+    };
+    let svc = cf_str(service)?;
+    let acct = cf_str(account)?;
+    let data = cf_data(secret)?;
+    let query = cf_dict(
+        unsafe { &[kSecClass, kSecAttrService, kSecAttrAccount] },
+        unsafe { &[kSecClassGenericPassword, svc.0, acct.0] },
+    )?;
+    let update = cf_dict(unsafe { &[kSecValueData] }, &[data.0])?;
+    let status = unsafe { SecItemUpdate(query.0, update.0) };
+    if status == 0 {
+        return Ok(());
+    }
+    if status == ERR_SEC_ITEM_NOT_FOUND {
+        // Trust both Orbilap and /usr/bin/security so AGY/Antigravity (go-keyring)
+        // and Orbilap's Keychain reader can access a newly created item without prompts.
+        let mut self_app = std::ptr::null();
+        let mut sec_app = std::ptr::null();
+        let mut access = std::ptr::null();
+        let s1 = unsafe { SecTrustedApplicationCreateFromPath(std::ptr::null(), &mut self_app) };
+        let _self_app = CfOwned(self_app);
+        let s2 = unsafe { SecTrustedApplicationCreateFromPath(c"/usr/bin/security".as_ptr(), &mut sec_app) };
+        let _sec_app = CfOwned(sec_app);
+        let access_ref = if s1 == 0 && s2 == 0 {
+            let apps = [self_app, sec_app];
+            let list = unsafe {
+                CFArrayCreate(std::ptr::null(), apps.as_ptr(), apps.len() as isize, &raw const kCFTypeArrayCallBacks)
+            };
+            let _list = CfOwned(list);
+            if !list.is_null() && unsafe { SecAccessCreate(svc.0, list, &mut access) } == 0 {
+                Some(CfOwned(access))
+            } else { None }
+        } else { None };
+        let add_status = if let Some(access) = &access_ref {
+            let attrs = cf_dict(
+                unsafe { &[kSecClass, kSecAttrService, kSecAttrAccount, kSecValueData, kSecAttrAccess] },
+                unsafe { &[kSecClassGenericPassword, svc.0, acct.0, data.0, access.0] },
+            )?;
+            unsafe { SecItemAdd(attrs.0, std::ptr::null_mut()) }
+        } else {
+            let attrs = cf_dict(
+                unsafe { &[kSecClass, kSecAttrService, kSecAttrAccount, kSecValueData] },
+                unsafe { &[kSecClassGenericPassword, svc.0, acct.0, data.0] },
+            )?;
+            unsafe { SecItemAdd(attrs.0, std::ptr::null_mut()) }
+        };
+        if add_status == 0 || (add_status == ERR_SEC_DUPLICATE_ITEM && unsafe { SecItemUpdate(query.0, update.0) } == 0) {
+            return Ok(());
+        }
+    }
+    Err("Cannot update the Antigravity Keychain login. Check Keychain access and retry.".into())
+}
+
 pub(crate) fn write_shared_login(value: &Value) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -1538,8 +1790,7 @@ pub(crate) fn write_shared_login(value: &Value) -> Result<(), String> {
         }
         let raw = serde_json::to_vec(value).map_err(|_| "Cannot prepare Google sign-in.")?;
         let encoded = format!("go-keyring-base64:{}", base64::engine::general_purpose::STANDARD.encode(raw));
-        security_framework::passwords::set_generic_password("gemini", "antigravity", encoded.as_bytes())
-            .map_err(|_| "Cannot update the Antigravity Keychain login. Check Keychain access and retry.".to_string())
+        set_shared_keychain_password("gemini", "antigravity", encoded.as_bytes())
     }
     #[cfg(not(target_os = "macos"))]
     { let _ = value; Err("Antigravity account switching currently requires macOS Keychain.".into()) }
@@ -1655,12 +1906,48 @@ mod activation_tests {
     fn consumer_login_matches_native_token_schema_and_rejects_incomplete_tokens() {
         let profile = consumer_profile(&value()).unwrap();
         assert_eq!(profile["auth_method"], "consumer");
+        assert_eq!(profile["id_token"], "synthetic-id");
         assert_eq!(profile["token"]["token_type"], "Bearer");
         assert_eq!(profile["token"]["expiry"], "2030-01-01T00:00:00+00:00");
         for key in ["access_token", "refresh_token", "id_token", "expiry_date"] {
             let mut bad = value(); bad.as_object_mut().unwrap().remove(key);
             assert!(consumer_profile(&bad).is_err(), "missing {key}");
         }
+        // Newer AGY refreshes store id_token_email without id_token.
+        let mut email_only = value();
+        email_only.as_object_mut().unwrap().remove("id_token");
+        email_only["email"] = json!("one@example.com");
+        let modern = consumer_profile(&email_only).unwrap();
+        assert_eq!(modern["auth_method"], "consumer");
+        assert!(modern.get("id_token").is_none());
+        assert_eq!(modern["id_token_email"], "one@example.com");
+        // When both are present, both fields are preserved for compatibility.
+        let mut both = value();
+        both["email"] = json!("one@example.com");
+        let compat = consumer_profile(&both).unwrap();
+        assert_eq!(compat["id_token"], "synthetic-id");
+        assert_eq!(compat["id_token_email"], "one@example.com");
+    }
+    #[test]
+    fn read_credentials_without_client_requirement_skips_binary_resolution() {
+        let home = std::env::temp_dir().join(format!("orbilap-google-noclient-{}", uuid::Uuid::new_v4()));
+        private_dir(&home).unwrap();
+        write_private(&home.join("auth.json"), &json!({
+            "auth_method": "consumer",
+            "id_token_email": "one@example.com",
+            "token": {
+                "access_token": "synthetic-access",
+                "refresh_token": "synthetic-refresh",
+                "token_type": "Bearer",
+                "expiry": "2030-01-01T00:00:00Z"
+            }
+        })).unwrap();
+        let parsed = read_credentials(&home, false).unwrap();
+        assert_eq!(parsed["access_token"], "synthetic-access");
+        assert_eq!(parsed["refresh_token"], "synthetic-refresh");
+        assert!(parsed["client_id"].is_null());
+        assert!(parsed["expiry_date"].as_i64().is_some());
+        std::fs::remove_dir_all(home).unwrap();
     }
     #[test]
     fn activation_never_writes_on_invalid_credentials_or_changed_identity() {
@@ -1699,6 +1986,29 @@ mod activation_tests {
         let matches = accounts.iter().filter(|account| account.email.as_deref()
             .is_some_and(|saved| saved.eq_ignore_ascii_case(&email))).count();
         assert_eq!(matches, 1, "The current login must identify exactly one saved card.");
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "exercises macOS Keychain creation and /usr/bin/security readback on a disposable synthetic service"]
+    fn live_shared_keychain_write_is_readable_by_security_without_prompt() {
+        let service = format!("orbilap-synthetic-keychain-test-{}", uuid::Uuid::new_v4());
+        let account = "synthetic-antigravity";
+        struct Cleanup(String, &'static str);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = security_framework::passwords::delete_generic_password(&self.0, self.1);
+            }
+        }
+        let _cleanup = Cleanup(service.clone(), account);
+        for payload in [b"go-keyring-base64:eyJ0ZXN0IjoxfQ==".as_slice(), b"go-keyring-base64:eyJ0ZXN0IjoyfQ==".as_slice()] {
+            set_shared_keychain_password(&service, account, payload).unwrap();
+            let output = std::process::Command::new("/usr/bin/security")
+                .args(["find-generic-password", "-s", &service, "-a", account, "-w"])
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            assert_eq!(String::from_utf8_lossy(&output.stdout).trim().as_bytes(), payload);
+        }
     }
     #[test]
     #[ignore = "reads and verifies the current local Google login in a disposable draft; never activates"]

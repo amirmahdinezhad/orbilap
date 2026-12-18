@@ -107,20 +107,22 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
                 };
                 (text, attributes, width, text_width)
             }).collect();
-            let bar_label_attrs = attrs(if label.metrics.len() == 1 { 16.0 } else { 12.0 }, label.color, false);
+            let bar_label_size = if label.metrics.len() == 1 { 16.0 } else { 12.0 };
             let bar_labels: Vec<_> = label.metrics.iter().map(|metric| {
                 // Dense stacks leave room for the bars by hiding labels.
-                metric.label.as_ref().filter(|_| label.metrics.len() <= 3).map(|s| NSString::from_str(&s.chars().take(8).collect::<String>()))
+                metric.label.as_ref().filter(|_| label.metrics.len() <= 3).map(|s| {
+                    (NSString::from_str(&s.chars().take(8).collect::<String>()), attrs(bar_label_size, metric.color, false))
+                })
             }).collect();
-            let bar_label_width = bar_labels.iter().flatten().map(|s| s.sizeWithAttributes(Some(&bar_label_attrs)).width).fold(0.0, f64::max).ceil();
+            let bar_label_width = bar_labels.iter().flatten().map(|(s, a)| s.sizeWithAttributes(Some(a)).width).fold(0.0, f64::max).ceil();
             let bar_label_space = if bar_label_width > 0.0 { bar_label_width + 8.0 } else { 0.0 };
             let content_width = if progress { bar_label_space + bar_width(label.metrics.len()) } else { runs.iter().map(|r| r.2).sum() };
             let timeline_gap = if timeline { 8.0 * (runs.len() - 1) as f64 } else { 0.0 };
             let width = (caption_space + content_width + timeline_gap).ceil() as u32 + 12;
-            (runs, caption, caption_attrs, caption_space, progress, bar_labels, bar_label_attrs, bar_label_space, width, timeline)
+            (runs, caption, caption_attrs, caption_space, progress, bar_labels, bar_label_space, width, timeline)
         }).collect();
         let separator_width = 20u32;
-        let width = app_logo_space + layouts.iter().map(|layout| layout.8).sum::<u32>()
+        let width = app_logo_space + layouts.iter().map(|layout| layout.7).sum::<u32>()
             + (0..labels.len()).filter(|&i| provider_boundary(labels, i)).count() as u32 * separator_width;
         let height = 36u32;
         let bitmap = NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bitmapFormat_bytesPerRow_bitsPerPixel(
@@ -139,7 +141,7 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
                 pipe.drawAtPoint_withAttributes(NSPoint::new(x - 6.0 + (f64::from(separator_width) - size.width) / 2.0, (36.0 - size.height) / 2.0), Some(&attributes));
                 x += f64::from(separator_width);
             }
-            let (runs, caption, caption_attrs, caption_space, progress, bar_labels, bar_label_attrs, _, w, timeline) = layout;
+            let (runs, caption, caption_attrs, caption_space, progress, bar_labels, _, w, timeline) = layout;
             if let Some(caption) = caption {
                 let size = caption.sizeWithAttributes(Some(caption_attrs));
                 caption.drawAtPoint_withAttributes(NSPoint::new(x + if label.show_provider { 38.0 } else { 0.0 }, (36.0 - size.height) / 2.0), Some(caption_attrs));
@@ -147,11 +149,11 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
             let mut metric_x = x + caption_space;
             if *progress {
                 let (row_height, gap, top) = bar_stack(label.metrics.len());
-                for (index, text) in bar_labels.iter().enumerate() {
-                    if let Some(text) = text {
-                        let size = text.sizeWithAttributes(Some(bar_label_attrs));
+                for (index, item) in bar_labels.iter().enumerate() {
+                    if let Some((text, attributes)) = item {
+                        let size = text.sizeWithAttributes(Some(attributes));
                         let center = top + index as f64 * (row_height + gap) + row_height / 2.0;
-                        text.drawAtPoint_withAttributes(NSPoint::new(metric_x, 36.0 - center - size.height / 2.0), Some(bar_label_attrs));
+                        text.drawAtPoint_withAttributes(NSPoint::new(metric_x, 36.0 - center - size.height / 2.0), Some(attributes));
                     }
                 }
             } else {
@@ -194,7 +196,7 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
                 }
             }
             if layout.4 {
-                let bar_x = f64::from(x + 6) + layout.3 + layout.7;
+                let bar_x = f64::from(x + 6) + layout.3 + layout.6;
                 let (bar_height, gap, top) = bar_stack(label.metrics.len());
                 let bar_width = bar_width(label.metrics.len());
                 for (index, metric) in label.metrics.iter().enumerate() {
@@ -216,7 +218,7 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
                     }
                 }
             }
-            if layout.9 {
+            if layout.8 {
                 let mut track_x = f64::from(x + 6) + layout.3;
                 for (metric, run) in label.metrics.iter().zip(&layout.0) {
                     let track_width = run.2;
@@ -227,7 +229,7 @@ pub fn render(labels: &[Label], monochrome: bool, accent: [u8; 3], style: MenuBa
                     track_x += track_width + 8.0;
                 }
             }
-            x += layout.8;
+            x += layout.7;
         }
         Some(Image::new_owned(rgba, width, height))
     })
@@ -568,6 +570,45 @@ mod tests {
             let bottom = ((34 * image.width() + 58) * 4) as usize;
             assert_eq!(image.rgba()[bottom + 3], 0, "menu-bar text has no underline");
         }
+    }
+
+    #[test]
+    fn progress_row_labels_and_timeline_tracks_follow_per_metric_warning_colors() {
+        let neutral = [28, 28, 28];
+        let red = [255, 69, 58];
+        let label = Label {
+            provider: Some("antigravity".into()),
+            show_provider: false,
+            text: "Ge 5h 99%  Ge 1w 7%".into(),
+            caption: None,
+            color: neutral,
+            segments: vec![("Ge 5h 99%".into(), neutral), ("  Ge 1w 7%".into(), red)],
+            metrics: vec![
+                Metric { label: Some("Ge 5h".into()), fraction: Some(0.99), time_marker: None, reset_fraction: Some(0.9), color: neutral },
+                Metric { label: Some("Ge 1w".into()), fraction: Some(0.07), time_marker: None, reset_fraction: Some(0.3), color: red },
+            ],
+        };
+        let progress = render(&[label.clone()], true, neutral, MenuBarStyle::Progress, false, false).unwrap();
+        let row_has = |image: &Image<'_>, mut y_range: std::ops::Range<u32>, x_range: std::ops::Range<u32>, color: [u8; 3]| {
+            y_range.any(|y| x_range.clone().any(|x| {
+                let i = ((y * image.width() + x) * 4) as usize;
+                image.rgba()[i + 3] > 200 && image.rgba()[i..i + 3] == color
+            }))
+        };
+        // Row 0 ("Ge 5h") label on the left is neutral; row 1 ("Ge 1w") label on the left is red.
+        let label_end = progress.width() - 78;
+        assert!(row_has(&progress, 5..17, 0..label_end, neutral));
+        assert!(!row_has(&progress, 5..17, 0..label_end, red));
+        assert!(row_has(&progress, 19..31, 0..label_end, red));
+        assert!(!row_has(&progress, 19..31, 0..label_end, neutral));
+
+        let timeline = render(&[label], true, neutral, MenuBarStyle::ResetTimeline, false, false).unwrap();
+        let mid = timeline.width() / 2;
+        // Left run ("Ge 5h 99%") text and bottom timeline track stay neutral; right run ("Ge 1w 7%") is red.
+        assert!(row_has(&timeline, 32..34, 0..mid, neutral));
+        assert!(!row_has(&timeline, 32..34, 0..mid, red));
+        assert!(row_has(&timeline, 32..34, mid..timeline.width(), red));
+        assert!(!row_has(&timeline, 32..34, mid..timeline.width(), neutral));
     }
 
     #[test]
